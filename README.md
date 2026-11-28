@@ -1,21 +1,48 @@
 # StarBank
 
-StarBank es un sistema bancario digital ficticio desarrollado como proyecto académico
-de Programación Avanzada de Ingeniería de Sistemas de la Universidad Distrital
-Francisco José de Caldas.
+Sistema bancario digital ficticio (proyecto académico, Universidad Distrital Francisco José de Caldas). Java 21, Maven Wrapper, MVC, Swing/FlatLaf. Soporta memoria y PostgreSQL/JDBC.
 
-Aplicación Java 21 con Maven y arquitectura MVC. Implementa clientes, cuentas,
-transacciones, autenticación por sesión, autorización por rol/propiedad, auditoría
-básica y política monetaria COP con máximo dos decimales (sin redondeo implícito).
-Soporta almacenamiento en memoria y PostgreSQL/JDBC.
+## Requisitos
 
-## Ejecución
+- Java 21
+- Maven Wrapper incluido (`./mvnw` / `mvnw.cmd`)
+- PostgreSQL solo para modo persistente
 
-- Memoria (demo): `./mvnw -B -ntp clean package && java -jar target/starbank-1.0-SNAPSHOT.jar`
-- Memoria (menú): `java -jar target/starbank-1.0-SNAPSHOT.jar --menu`
-- PostgreSQL: configurar `STARBANK_DB_URL`, `STARBANK_DB_USER`, `STARBANK_DB_PASSWORD`;
-  inicializar: `java -jar target/starbank-1.0-SNAPSHOT.jar --postgres --init-db`;
-  crear admin: `--postgres --crear-admin`; menú: `--postgres --menu`.
-- Pruebas: `./mvnw -B -ntp clean verify`. Pruebas JDBC (`*IT`) requieren BD de prueba
-  (`STARBANK_DB_TEST_URL/USER/PASSWORD`, URL debe contener `test`); si no están configuradas,
-  se omiten y se reportan como omitidas.
+## Compilar
+
+```bash
+./mvnw -B -ntp clean package
+```
+
+En Windows: `mvnw.cmd -B -ntp clean package`
+
+## Ejecutar
+
+- **Memoria (demo)**: `java -jar target/starbank-1.0-SNAPSHOT.jar --memoria`
+- **GUI memoria**: `java -jar target/starbank-1.0-SNAPSHOT.jar --gui --memoria`
+- **GUI PostgreSQL**: configurar variables y ejecutar `--gui --postgres`
+- **CLI menú**: `--menu` (con `--memoria` o `--postgres`)
+
+## PostgreSQL
+
+Variables de entorno:
+
+- `STARBANK_DB_URL` (ej. `jdbc:postgresql://localhost:5432/starbank`)
+- `STARBANK_DB_USER`
+- `STARBANK_DB_PASSWORD`
+
+Inicializar esquema: `java -jar target/starbank-1.0-SNAPSHOT.jar --postgres --init-db`  
+Crear admin: `java -jar target/starbank-1.0-SNAPSHOT.jar --postgres --crear-admin`
+
+Pruebas JDBC (`*IT`) usan BD de prueba: `STARBANK_DB_TEST_URL`, `STARBANK_DB_TEST_USER`, `STARBANK_DB_TEST_PASSWORD` (la URL debe contener `test`). Si no están configuradas, se omiten.
+
+## Pruebas
+
+```bash
+./mvnw -B -ntp clean verify
+```
+
+## Notas
+
+- Clonar el repositorio **no** copia datos de PostgreSQL; la BD se configura por entorno.
+- No se deben publicar credenciales, `.env` o datos reales.
