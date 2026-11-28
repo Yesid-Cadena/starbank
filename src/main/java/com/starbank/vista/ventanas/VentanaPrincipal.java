@@ -20,6 +20,8 @@ public class VentanaPrincipal extends JFrame {
     private final PanelCarga panelCarga = new PanelCarga();
     private PanelLogin panelLogin;
     private PanelRegistro panelRegistro;
+    private PanelPrincipalCliente panelCliente;
+    private PanelPrincipalAdmin panelAdmin;
 
     public VentanaPrincipal(Supplier<ConfiguracionServicios> proveedorConfig) {
         super("StarBank - Tu dinero, tus metas, nuestro compromiso");
@@ -71,17 +73,22 @@ public class VentanaPrincipal extends JFrame {
         RegistroControlador registroControlador = new RegistroControlador(config, panelRegistro, () -> cards.show(root, "login"));
         panelLogin.setControlador(loginControlador);
         panelRegistro.setControlador(registroControlador);
-        PanelPrincipalCliente cliente = new PanelPrincipalCliente(config, sesionControlador, this::volverLogin);
-        PanelPrincipalAdmin admin = new PanelPrincipalAdmin(sesionControlador, this::volverLogin);
+        panelCliente = new PanelPrincipalCliente(config, sesionControlador, this::volverLogin);
+        panelAdmin = new PanelPrincipalAdmin(config, sesionControlador, this::volverLogin);
         root.add(panelLogin, "login");
         root.add(panelRegistro, "registro");
-        root.add(cliente, "cliente");
-        root.add(admin, "admin");
+        root.add(panelCliente, "cliente");
+        root.add(panelAdmin, "admin");
     }
 
     private void navegarPorRol(Rol rol) {
-        if (rol == Rol.ADMINISTRADOR) cards.show(root, "admin");
-        else cards.show(root, "cliente");
+        if (rol == Rol.ADMINISTRADOR) {
+            cards.show(root, "admin");
+            if (panelAdmin != null) panelAdmin.mostrarInicio();
+        } else {
+            cards.show(root, "cliente");
+            if (panelCliente != null) panelCliente.mostrarInicio();
+        }
     }
 
     private void volverLogin() {

@@ -62,6 +62,7 @@ public class CampoClave extends JPanel {
     public void limpiar() { campo.setText(""); visible=false; campo.setEchoChar('•'); ver.repaint(); }
     public JPasswordField getCampo() { return campo; }
     public void setError(boolean error) { this.error = error; repaint(); }
+    @Override public void setEnabled(boolean enabled) { super.setEnabled(enabled); campo.setEnabled(enabled); ver.setEnabled(enabled); repaint(); }
 
     @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();

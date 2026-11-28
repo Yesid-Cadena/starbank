@@ -19,25 +19,56 @@ public class PanelRetiroCliente extends JPanel implements PanelPrincipalCliente.
     private final CampoTexto monto = new CampoTexto("Monto en COP");
     private final CampoTexto descripcion = new CampoTexto("Descripción del retiro");
     private final JLabel mensaje = new JLabel(" ");
+    private final JLabel lblSaldo = new JLabel("Saldo disponible: -");
+    private final JLabel lblEstimado = new JLabel("Saldo estimado: -");
     private final BotonPrimario btn = new BotonPrimario("Confirmar retiro");
     private List<Cuenta> cuentas = List.of();
 
     public PanelRetiroCliente(ConfiguracionServicios config, SesionControlador sesion) {
         this.config = config; this.sesion = sesion;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO); add(encabezado, BorderLayout.NORTH);
-        JPanel form = new JPanel(); form.setOpaque(false); form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS)); form.setBorder(new EmptyBorder(24,24,24,24));
-        form.add(label("Cuenta origen")); form.add(cbCuenta); form.add(Box.createVerticalStrut(12));
-        form.add(label("Monto (COP)")); form.add(monto); form.add(Box.createVerticalStrut(12));
-        form.add(label("Descripción")); form.add(descripcion); form.add(Box.createVerticalStrut(12));
-        mensaje.setForeground(Estilos.ERROR); form.add(mensaje); form.add(Box.createVerticalStrut(12));
-        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE,52)); btn.addActionListener(e -> ejecutar()); form.add(btn);
-        JPanel wrap = new JPanel(new BorderLayout()); wrap.setOpaque(false); wrap.add(form, BorderLayout.NORTH);
-        JScrollPane sp = new JScrollPane(wrap); sp.setBorder(null); sp.getViewport().setBackground(Estilos.FONDO); add(sp, BorderLayout.CENTER);
+        JPanel contenido = new JPanel(new GridBagLayout()); contenido.setOpaque(false); contenido.setBorder(new EmptyBorder(24,24,24,24));
+        GridBagConstraints gc = new GridBagConstraints(); gc.gridx=0; gc.gridy=0; gc.anchor=GridBagConstraints.NORTHWEST; gc.fill=GridBagConstraints.HORIZONTAL; gc.weightx=1;
+        JPanel form = tarjetaForm();
+        form.add(titulo("Cuenta origen")); form.add(cbCuenta); form.add(Box.createVerticalStrut(12));
+        form.add(titulo("Monto (COP)")); form.add(monto); form.add(Box.createVerticalStrut(12));
+        form.add(titulo("Descripción")); form.add(descripcion); form.add(Box.createVerticalStrut(12));
+        mensaje.setForeground(Estilos.ERROR); mensaje.setAlignmentX(Component.LEFT_ALIGNMENT); form.add(mensaje); form.add(Box.createVerticalStrut(12));
+        btn.setAlignmentX(Component.LEFT_ALIGNMENT); btn.setMaximumSize(new Dimension(240,48)); btn.addActionListener(e -> ejecutar()); form.add(btn);
+        JPanel resumen = tarjetaForm();
+        resumen.add(titulo("Resumen")); resumen.add(Box.createVerticalStrut(8));
+        lblSaldo.setAlignmentX(Component.LEFT_ALIGNMENT); lblEstimado.setAlignmentX(Component.LEFT_ALIGNMENT);
+        lblSaldo.setForeground(Estilos.TEXTO_SECUNDARIO); lblEstimado.setForeground(Estilos.TEXTO_SECUNDARIO);
+        resumen.add(lblSaldo); resumen.add(Box.createVerticalStrut(8)); resumen.add(lblEstimado);
+        gc.gridx=0; gc.weightx=0.62; gc.insets=new Insets(0,0,0,12); contenido.add(form, gc);
+        gc.gridx=1; gc.weightx=0.38; gc.insets=new Insets(0,12,0,0); contenido.add(resumen, gc);
+        JPanel wrap = new JPanel(new BorderLayout()); wrap.setOpaque(false); wrap.add(contenido, BorderLayout.NORTH);
+        JScrollPane sp = new JScrollPane(wrap); sp.setBorder(null); sp.getViewport().setBackground(Estilos.FONDO); sp.getVerticalScrollBar().setUnitIncrement(16);
+        add(sp, BorderLayout.CENTER);
+        cbCuenta.addActionListener(e -> actualizarResumen());
+        monto.getCampo().getDocument().addDocumentListener(new javax.swing.event.DocumentListener() { public void insertUpdate(javax.swing.event.DocumentEvent e){actualizarResumen();} public void removeUpdate(javax.swing.event.DocumentEvent e){actualizarResumen();} public void changedUpdate(javax.swing.event.DocumentEvent e){actualizarResumen();} });
     }
-    private JLabel label(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
+    private JPanel tarjetaForm() { JPanel p = new JPanel(); p.setBackground(Color.WHITE); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS)); p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Estilos.BORDE), new EmptyBorder(24,24,24,24))); p.setMaximumSize(new Dimension(560, Integer.MAX_VALUE)); return p; }
+    private JLabel titulo(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
     @Override public void refrescar() {
-        try { encabezado.setUsuario(sesion.usuarioActual().obtenerNombre()); cuentas = config.obtenerCuentas().consultarPorCliente(sesion.getSesion()); cbCuenta.removeAllItems(); for (Cuenta c : cuentas) cbCuenta.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta() + " (" + UtilFormato.moneda(c.consultarSaldo()) + ")"); if (cuentas.isEmpty()) mensaje.setText("No tienes cuentas disponibles."); }
-        catch (Exception ex) { mensaje.setForeground(Estilos.ERROR); mensaje.setText(ex.getMessage()); }
+        try {
+            encabezado.setUsuario(sesion.usuarioActual().obtenerNombre());
+            cuentas = config.obtenerCuentas().consultarPorCliente(sesion.getSesion());
+            cbCuenta.removeAllItems();
+            for (Cuenta c : cuentas) cbCuenta.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta() + " (" + UtilFormato.moneda(c.consultarSaldo()) + ")");
+            boolean hay = !cuentas.isEmpty();
+            btn.setEnabled(hay); cbCuenta.setEnabled(hay); monto.setEnabled(hay); descripcion.setEnabled(hay);
+            if (!hay) { mensaje.setForeground(Estilos.ADVERTENCIA); mensaje.setText("No tienes cuentas disponibles. Abre una cuenta en Mis cuentas."); }
+            else { mensaje.setText(" "); }
+            actualizarResumen();
+        } catch (Exception ex) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Error al consultar cuentas: " + ex.getMessage()); btn.setEnabled(false); }
+    }
+    private void actualizarResumen() {
+        if (cbCuenta.getSelectedIndex() < 0 || cuentas.isEmpty()) { lblSaldo.setText("Saldo disponible: -"); lblEstimado.setText("Saldo estimado: -"); return; }
+        Cuenta c = cuentas.get(cbCuenta.getSelectedIndex());
+        lblSaldo.setText("Saldo disponible: " + UtilFormato.moneda(c.consultarSaldo()));
+        try { BigDecimal v = new BigDecimal(monto.getText().trim().replace(".", "").replace(",", ".")); lblEstimado.setText("Saldo estimado: " + UtilFormato.moneda(c.consultarSaldo().subtract(v))); }
+        catch (Exception e) { lblEstimado.setText("Saldo estimado: -"); }
     }
     private void ejecutar() {
         if (cbCuenta.getSelectedIndex() < 0) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Selecciona una cuenta."); return; }

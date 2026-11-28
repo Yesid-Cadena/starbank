@@ -32,6 +32,7 @@ public class CampoTexto extends JPanel {
     public void setText(String t) { campo.setText(t); }
     public JTextField getCampo() { return campo; }
     public void setError(boolean error) { this.error = error; repaint(); }
+    @Override public void setEnabled(boolean enabled) { super.setEnabled(enabled); campo.setEnabled(enabled); repaint(); }
 
     @Override protected void paintComponent(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();

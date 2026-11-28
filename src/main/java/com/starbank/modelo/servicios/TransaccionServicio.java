@@ -97,6 +97,14 @@ public final class TransaccionServicio {
         return historialClienteInterno(cliente.obtenerIdentificacion(), tipo, desde, hasta);
     }
 
+    public List<Transaccion> listarTodas(Sesion sesion) {
+        exigirAutorizacion().exigirAdministrador(sesion.obtenerIdentificador());
+        return unidadTrabajo.ejecutar(() -> transacciones.listar().stream()
+                .sorted(java.util.Comparator.comparing(Transaccion::obtenerFechaHora).reversed()
+                        .thenComparing(Transaccion::obtenerIdentificador))
+                .toList());
+    }
+
     // Métodos internos para compatibilidad de pruebas y composición en el mismo paquete.
     Transaccion depositar(String cliente, String numero, BigDecimal monto, String descripcion) { return depositarInterno(cliente, numero, monto, descripcion); }
     Transaccion retirar(String cliente, String numero, BigDecimal monto, String descripcion) { return retirarInterno(cliente, numero, monto, descripcion); }

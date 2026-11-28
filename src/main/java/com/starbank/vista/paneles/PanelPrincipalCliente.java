@@ -123,5 +123,7 @@ public class PanelPrincipalCliente extends JPanel {
         catch (Exception e) { lblUsuario.setText(" "); }
     }
 
+    public void mostrarInicio() { mostrar("inicio"); }
+
     public interface Refrescable { void refrescar(); }
 }

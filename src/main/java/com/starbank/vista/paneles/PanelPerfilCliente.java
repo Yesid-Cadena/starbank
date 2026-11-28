@@ -26,7 +26,7 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
     public PanelPerfilCliente(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
         this.config = config; this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO); add(encabezado, BorderLayout.NORTH);
-        JPanel c = new JPanel(); c.setOpaque(false); c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS)); c.setBorder(new EmptyBorder(24,24,24,24));
+        JPanel c = new JPanel(); c.setOpaque(false); c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS)); c.setBorder(new EmptyBorder(24,24,24,24)); c.setMaximumSize(new Dimension(560, Integer.MAX_VALUE));
         info.setAlignmentX(Component.LEFT_ALIGNMENT); info.setForeground(Estilos.TEXTO_SECUNDARIO); c.add(info); c.add(Box.createVerticalStrut(16));
         c.add(label("Nombre completo")); c.add(nombre); c.add(Box.createVerticalStrut(10));
         c.add(label("Correo electrónico")); c.add(correo); c.add(Box.createVerticalStrut(10));
@@ -40,7 +40,9 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
         c.add(label("Confirmar nueva contraseña")); c.add(claveConfirm); c.add(Box.createVerticalStrut(10));
         msgClave.setForeground(Estilos.ERROR); c.add(msgClave); c.add(Box.createVerticalStrut(8));
         BotonPrimario cambiar = new BotonPrimario("Actualizar contraseña"); cambiar.setMaximumSize(new Dimension(Integer.MAX_VALUE,48)); cambiar.addActionListener(e -> cambiarClave()); c.add(cambiar);
-        JPanel wrap = new JPanel(new BorderLayout()); wrap.setOpaque(false); wrap.add(c, BorderLayout.NORTH);
+        JPanel wrap = new JPanel(new GridBagLayout()); wrap.setOpaque(false);
+        GridBagConstraints gc = new GridBagConstraints(); gc.gridx=0; gc.gridy=0; gc.anchor=GridBagConstraints.NORTHWEST; gc.weightx=1; gc.weighty=1; gc.fill=GridBagConstraints.NONE;
+        wrap.add(c, gc);
         JScrollPane sp = new JScrollPane(wrap); sp.setBorder(null); sp.getViewport().setBackground(Estilos.FONDO); sp.getVerticalScrollBar().setUnitIncrement(16); add(sp, BorderLayout.CENTER);
     }
     private JLabel label(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
