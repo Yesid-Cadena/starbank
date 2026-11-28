@@ -135,6 +135,7 @@ public class PanelLogin extends JPanel implements LoginVista {
         btnLogin.setAlignmentX(Component.LEFT_ALIGNMENT); btnLogin.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
         form.add(btnLogin); form.add(Box.createVerticalStrut(24));
 
+        panelRegistro.removeAll();
         panelRegistro.setOpaque(false); panelRegistro.setAlignmentX(Component.LEFT_ALIGNMENT); panelRegistro.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
         JLabel noCuenta = new JLabel("¿No tienes una cuenta?"); noCuenta.setForeground(Estilos.TEXTO_SECUNDARIO); noCuenta.setFont(Estilos.FUENTE_NORMAL);
         BotonEnlace link = new BotonEnlace("Registrarse"); link.addActionListener(e -> { if (irARegistro != null) irARegistro.run(); });
