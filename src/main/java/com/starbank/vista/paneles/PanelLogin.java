@@ -19,6 +19,8 @@ public class PanelLogin extends JPanel implements LoginVista {
     private final PanelMarca marca = new PanelMarca(PanelMarca.Variante.LOGIN);
     private final JPanel contenedorDerecho = new JPanel(new GridBagLayout());
     private final Runnable irARegistro;
+    private final JPanel panelRegistro = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+    private final JLabel lblModo = new JLabel(" ");
     private LoginControlador controlador;
     private boolean modoEscritorio = true;
 
@@ -133,12 +135,15 @@ public class PanelLogin extends JPanel implements LoginVista {
         btnLogin.setAlignmentX(Component.LEFT_ALIGNMENT); btnLogin.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
         form.add(btnLogin); form.add(Box.createVerticalStrut(24));
 
-        JPanel registro = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
-        registro.setOpaque(false); registro.setAlignmentX(Component.LEFT_ALIGNMENT); registro.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        panelRegistro.setOpaque(false); panelRegistro.setAlignmentX(Component.LEFT_ALIGNMENT); panelRegistro.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
         JLabel noCuenta = new JLabel("¿No tienes una cuenta?"); noCuenta.setForeground(Estilos.TEXTO_SECUNDARIO); noCuenta.setFont(Estilos.FUENTE_NORMAL);
-        BotonEnlace link = new BotonEnlace("Registrarse"); link.addActionListener(e -> irARegistro.run());
-        registro.add(noCuenta); registro.add(link);
-        form.add(registro);
+        BotonEnlace link = new BotonEnlace("Registrarse"); link.addActionListener(e -> { if (irARegistro != null) irARegistro.run(); });
+        panelRegistro.add(noCuenta); panelRegistro.add(link);
+        form.add(panelRegistro);
+        form.add(Box.createVerticalStrut(8));
+        lblModo.setForeground(Estilos.TEXTO_SECUNDARIO); lblModo.setFont(Estilos.FUENTE_PEQUENA); lblModo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        lblModo.setVisible(false);
+        form.add(lblModo);
         return form;
     }
 
@@ -167,4 +172,12 @@ public class PanelLogin extends JPanel implements LoginVista {
     @Override public void mostrarError(String m) { SwingUtilities.invokeLater(() -> { mensaje.setForeground(Estilos.ERROR); mensaje.setText(m); correo.setError(true); clave.setError(true); }); }
     @Override public void mostrarExito(String m) { SwingUtilities.invokeLater(() -> { mensaje.setForeground(Estilos.EXITO); mensaje.setText(m); correo.setError(false); clave.setError(false); }); }
     @Override public void limpiarClave() { SwingUtilities.invokeLater(() -> clave.limpiar()); }
+
+    public void mostrarModoRemoto(String api) {
+        SwingUtilities.invokeLater(() -> {
+            panelRegistro.setVisible(false);
+            lblModo.setText("Modo remoto (auth): " + api);
+            lblModo.setVisible(true);
+        });
+    }
 }

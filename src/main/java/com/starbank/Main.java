@@ -4,6 +4,7 @@ import com.starbank.configuracion.ConexionPostgres;
 import com.starbank.configuracion.ConfiguracionMemoria;
 import com.starbank.configuracion.ConfiguracionPostgres;
 import com.starbank.configuracion.ConfiguracionServicios;
+import com.starbank.servidor.StarBankServidor;
 import com.starbank.vista.estilos.Estilos;
 import com.starbank.vista.ventanas.VentanaPrincipal;
 import com.starbank.excepciones.AccesoDenegadoException;
@@ -26,25 +27,38 @@ public final class Main {
     public static void main(String[] args) {
         List<String> argumentos = args == null ? List.of() : Arrays.asList(args);
         boolean postgres = argumentos.contains("--postgres") || argumentos.contains("--modo=postgres");
-        boolean memoria = argumentos.contains("--memoria") || argumentos.contains("--modo=memoria") || !postgres;
+        boolean memoria = argumentos.contains("--memoria") || argumentos.contains("--modo=memoria");
         boolean initDb = argumentos.contains("--init-db");
         boolean crearAdmin = argumentos.contains("--crear-admin");
         boolean menu = argumentos.contains("--menu");
         boolean gui = argumentos.contains("--gui");
-        boolean demo = argumentos.contains("--demo") || (!postgres && !initDb && !crearAdmin && !menu && !gui);
+        boolean servidor = argumentos.contains("--servidor");
+        String apiRemota = leerArg(argumentos, "--api");
+        boolean remoto = argumentos.contains("--remoto") || apiRemota != null;
+        int puerto = leerPuerto(argumentos, 8080);
+
+        if (servidor) {
+            iniciarServidor(postgres || !memoria, puerto, initDb);
+            return;
+        }
+
+        boolean demo = argumentos.contains("--demo") || (!postgres && !remoto && !initDb && !crearAdmin && !menu && !gui);
 
         if (gui) {
             Estilos.aplicarTema();
-            if (postgres) {
+            if (remoto) {
+                String url = apiRemota != null ? apiRemota : "http://127.0.0.1:" + puerto;
+                javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(url).iniciar());
+            } else if (postgres) {
                 javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(() -> {
                     ConexionPostgres cp = ConexionPostgres.desdeEntorno();
                     ConfiguracionPostgres cfg = new ConfiguracionPostgres(cp);
                     if (initDb) cfg.inicializarEsquema();
                     cfg.verificarConexion();
                     return cfg;
-                }).iniciar());
+                }, false).iniciar());
             } else {
-                javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(ConfiguracionMemoria::new).iniciar());
+                javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(ConfiguracionMemoria::new, false).iniciar());
             }
             return;
         }
@@ -69,6 +83,66 @@ public final class Main {
         ConfiguracionMemoria config = new ConfiguracionMemoria();
         if (demo) ejecutarDemo(config);
         if (menu) ejecutarMenuSimple(config);
+    }
+
+    private static void iniciarServidor(boolean postgres, int puerto, boolean initDb) {
+        try {
+            ConfiguracionServicios config;
+            if (postgres) {
+                ConfiguracionPostgres cfg = crearConfiguracionPostgres();
+                if (initDb) cfg.inicializarEsquema();
+                config = cfg;
+            } else {
+                config = new ConfiguracionMemoria();
+            }
+            javax.net.ssl.SSLContext ssl = crearSslContextDesdeEntorno();
+            StarBankServidor servidor = new StarBankServidor(config, puerto, ssl);
+            servidor.iniciar();
+            String esquema = servidor.esHttps() ? "https" : "http";
+            String nota = servidor.esHttps() ? "HTTPS habilitado con keystore configurado." : "HTTP loopback, configuración temporal de desarrollo (no cumple HTTPS productivo).";
+            System.out.println("StarBank servidor iniciado en " + esquema + "://127.0.0.1:" + servidor.obtenerPuerto() + " (" + nota + ")");
+            System.out.println("Endpoints: GET /api/salud, POST /api/auth/login, GET /api/auth/yo, POST /api/auth/logout");
+            Runtime.getRuntime().addShutdownHook(new Thread(servidor::detener));
+            Thread.currentThread().join();
+        } catch (Exception e) {
+            System.err.println("No se pudo iniciar el servidor: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    private static javax.net.ssl.SSLContext crearSslContextDesdeEntorno() {
+        String keystore = System.getenv("STARBANK_TLS_KEYSTORE");
+        if (keystore == null || keystore.isBlank()) return null;
+        String clave = System.getenv("STARBANK_TLS_CLAVE");
+        String tipo = System.getenv().getOrDefault("STARBANK_TLS_TIPO", "PKCS12");
+        if (clave == null) throw new IllegalArgumentException("Defina STARBANK_TLS_CLAVE para usar TLS.");
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(keystore)) {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance(tipo);
+            ks.load(fis, clave.toCharArray());
+            javax.net.ssl.KeyManagerFactory kmf = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(ks, clave.toCharArray());
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(kmf.getKeyManagers(), null, null);
+            return ctx;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("No se pudo configurar TLS desde el keystore indicado.", e);
+        }
+    }
+
+    private static int leerPuerto(List<String> args, int defecto) {
+        String v = leerArg(args, "--puerto");
+        if (v == null) return defecto;
+        try { return Integer.parseInt(v); } catch (NumberFormatException e) { return defecto; }
+    }
+
+    private static String leerArg(List<String> args, String nombre) {
+        String prefijo = nombre + "=";
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i);
+            if (a.startsWith(prefijo)) return a.substring(prefijo.length());
+            if (a.equals(nombre) && i + 1 < args.size()) return args.get(i + 1);
+        }
+        return null;
     }
 
     private static ConfiguracionPostgres crearConfiguracionPostgres() {

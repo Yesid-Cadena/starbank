@@ -1,21 +1,28 @@
 package com.starbank.controlador;
 
 import com.starbank.configuracion.ConfiguracionServicios;
+import com.starbank.controlador.gateway.GatewayAutenticacion;
+import com.starbank.controlador.gateway.GatewayAutenticacionLocal;
+import com.starbank.controlador.gateway.ResultadoLogin;
 import com.starbank.excepciones.AutenticacionException;
-import com.starbank.modelo.entidades.Sesion;
-import com.starbank.modelo.entidades.Usuario;
+import com.starbank.excepciones.SesionExpiradaException;
+import com.starbank.excepciones.SesionInvalidaException;
 import com.starbank.modelo.enumeraciones.Rol;
 import java.util.function.Consumer;
 
 public class LoginControlador {
-    private final ConfiguracionServicios config;
+    private final GatewayAutenticacion gateway;
     private final SesionControlador sesionControlador;
     private final LoginVista vista;
     private final Consumer<Rol> navegacionPorRol;
     private boolean procesando;
 
     public LoginControlador(ConfiguracionServicios config, SesionControlador sesionControlador, LoginVista vista, Consumer<Rol> navegacionPorRol) {
-        this.config = config;
+        this(new GatewayAutenticacionLocal(config), sesionControlador, vista, navegacionPorRol);
+    }
+
+    public LoginControlador(GatewayAutenticacion gateway, SesionControlador sesionControlador, LoginVista vista, Consumer<Rol> navegacionPorRol) {
+        this.gateway = gateway;
         this.sesionControlador = sesionControlador;
         this.vista = vista;
         this.navegacionPorRol = navegacionPorRol;
@@ -30,12 +37,11 @@ public class LoginControlador {
         procesando = true;
         vista.mostrarCargando(true);
         try {
-            Sesion sesion = config.obtenerAutenticacion().iniciarSesion(correo, clave);
-            sesionControlador.iniciar(sesion);
-            Usuario usuario = config.obtenerAutorizacion().exigirUsuario(sesion.obtenerIdentificador());
+            ResultadoLogin resultado = gateway.iniciarSesion(correo, clave);
+            sesionControlador.iniciar(resultado.sesion(), resultado.usuario());
             vista.limpiarClave();
             vista.mostrarExito("Bienvenido.");
-            navegacionPorRol.accept(usuario.obtenerRol());
+            navegacionPorRol.accept(resultado.usuario().obtenerRol());
             return true;
         } catch (AutenticacionException e) {
             vista.limpiarClave();
@@ -43,7 +49,7 @@ public class LoginControlador {
             return false;
         } catch (Exception e) {
             vista.limpiarClave();
-            vista.mostrarError("No se pudo iniciar sesión.");
+            vista.mostrarError("No se pudo iniciar sesión: " + e.getMessage());
             return false;
         } finally {
             procesando = false;
