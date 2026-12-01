@@ -62,7 +62,7 @@ class CuentaServicioTest extends BancoPrueba {
     @Test
     void consultaSaldoPropioYRechazaCuentaAjenaOInexistente() {
         assertEquals(0, servicioCuentas.consultarSaldo("001", origen).compareTo(BigDecimal.ZERO));
-        assertThrows(OperacionRechazadaException.class, () -> servicioCuentas.consultarSaldo("002", origen));
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class, () -> servicioCuentas.consultarSaldo("002", origen));
         assertThrows(RegistroNoEncontradoException.class, () -> servicioCuentas.consultar("999"));
     }
 

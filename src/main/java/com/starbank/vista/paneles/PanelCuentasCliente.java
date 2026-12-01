@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cuenta;
 import com.starbank.modelo.enumeraciones.TipoCuenta;
 import com.starbank.vista.componentes.*;
@@ -13,13 +14,14 @@ import java.math.BigDecimal;
 import java.util.List;
 
 public class PanelCuentasCliente extends JPanel implements PanelPrincipalCliente.Refrescable {
-    private final ConfiguracionServicios config; private final SesionControlador sesion;
+    private final GatewayCuenta gatewayCuenta; private final SesionControlador sesion;
     private final EncabezadoModulo encabezado = new EncabezadoModulo("Mis cuentas", "Consulta y administra tus cuentas bancarias");
     private final JPanel cuerpo = new JPanel();
     private final BotonPrimario btnAbrir = new BotonPrimario("+ Abrir cuenta bancaria");
 
-    public PanelCuentasCliente(ConfiguracionServicios config, SesionControlador sesion) {
-        this.config = config; this.sesion = sesion;
+    public PanelCuentasCliente(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayCuentaLocal(config), sesion); }
+    public PanelCuentasCliente(GatewayCuenta gatewayCuenta, SesionControlador sesion) {
+        this.gatewayCuenta = gatewayCuenta; this.sesion = sesion;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO);
         JPanel top = new JPanel(new BorderLayout()); top.setOpaque(false);
         top.add(encabezado, BorderLayout.CENTER);
@@ -27,7 +29,6 @@ public class PanelCuentasCliente extends JPanel implements PanelPrincipalCliente
         btnAbrir.setPreferredSize(new Dimension(240, 46)); btnAbrir.addActionListener(e -> abrirCuenta());
         top.add(acciones, BorderLayout.EAST);
         add(top, BorderLayout.NORTH);
-        // put button inside header area by overlay: simpler to add below header
         cuerpo.setOpaque(false); cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS)); cuerpo.setBorder(new EmptyBorder(24,24,24,24));
         JScrollPane sp = new JScrollPane(cuerpo); sp.setBorder(null); sp.getViewport().setBackground(Estilos.FONDO); sp.getVerticalScrollBar().setUnitIncrement(16);
         add(sp, BorderLayout.CENTER);
@@ -42,7 +43,7 @@ public class PanelCuentasCliente extends JPanel implements PanelPrincipalCliente
             barra.add(btnAbrir); barra.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
             cuerpo.add(barra); cuerpo.add(Box.createVerticalStrut(18));
 
-            List<Cuenta> cuentas = config.obtenerCuentas().consultarPorCliente(sesion.getSesion());
+            List<Cuenta> cuentas = gatewayCuenta.consultarPorCliente(sesion.getSesion());
             BigDecimal total = cuentas.stream().filter(c -> c.obtenerEstado().name().equals("ACTIVA")).map(Cuenta::consultarSaldo).reduce(BigDecimal.ZERO, BigDecimal::add);
             JPanel resumen = tarjeta(); resumen.setLayout(new BorderLayout()); resumen.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70)); resumen.setAlignmentX(Component.LEFT_ALIGNMENT);
             resumen.add(new JLabel("Saldo total disponible (cuentas habilitadas): " + UtilFormato.moneda(total)), BorderLayout.WEST);
@@ -110,7 +111,7 @@ public class PanelCuentasCliente extends JPanel implements PanelPrincipalCliente
             new SwingWorker<Cuenta, Void>() {
                 Exception err;
                 @Override protected Cuenta doInBackground() {
-                    try { return config.obtenerCuentas().abrirCuentaPropia(sesion.getSesion(), tipo); }
+                    try { return gatewayCuenta.abrirCuentaPropia(sesion.getSesion(), tipo); }
                     catch (Exception ex) { err = ex; return null; }
                 }
                 @Override protected void done() {

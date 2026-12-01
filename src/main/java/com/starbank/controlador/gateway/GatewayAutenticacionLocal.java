@@ -14,4 +14,9 @@ public class GatewayAutenticacionLocal implements GatewayAutenticacion {
     }
     @Override public void cerrarSesion(String tokenSesion) { config.obtenerAutenticacion().cerrarSesion(tokenSesion); }
     @Override public Usuario obtenerUsuario(String tokenSesion) { return config.obtenerAutorizacion().exigirUsuario(tokenSesion); }
+    @Override public ResultadoLogin cambiarClave(String tokenSesion, char[] claveActual, char[] claveNueva) {
+        Sesion nuevaSesion = config.obtenerAutenticacion().cambiarClave(tokenSesion, claveActual, claveNueva);
+        Usuario usuario = config.obtenerAutorizacion().exigirUsuario(nuevaSesion.obtenerIdentificador());
+        return new ResultadoLogin(nuevaSesion, usuario);
+    }
 }

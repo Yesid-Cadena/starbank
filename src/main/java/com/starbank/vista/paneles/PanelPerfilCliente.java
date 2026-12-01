@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cliente;
 import com.starbank.modelo.entidades.Sesion;
 import com.starbank.vista.componentes.*;
@@ -11,7 +12,9 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
 public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.Refrescable {
-    private final ConfiguracionServicios config; private final SesionControlador sesion; private final Runnable alCerrarSesion;
+    private final GatewayCliente gatewayCliente;
+    private final GatewayAutenticacion gatewayAuth;
+    private final SesionControlador sesion;
     private final EncabezadoModulo encabezado = new EncabezadoModulo("Mi perfil", "Consulta y actualiza tu información");
     private final CampoTexto nombre = new CampoTexto("Nombre completo");
     private final CampoTexto correo = new CampoTexto("Correo electrónico");
@@ -24,7 +27,11 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
     private final JLabel msgClave = new JLabel(" ");
 
     public PanelPerfilCliente(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
-        this.config = config; this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
+        this(new GatewayClienteLocal(config), new GatewayAutenticacionLocal(config), sesion);
+    }
+
+    public PanelPerfilCliente(GatewayCliente gatewayCliente, GatewayAutenticacion gatewayAuth, SesionControlador sesion) {
+        this.gatewayCliente = gatewayCliente; this.gatewayAuth = gatewayAuth; this.sesion = sesion;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO); add(encabezado, BorderLayout.NORTH);
         JPanel c = new JPanel(); c.setOpaque(false); c.setLayout(new BoxLayout(c, BoxLayout.Y_AXIS)); c.setBorder(new EmptyBorder(24,24,24,24)); c.setMaximumSize(new Dimension(560, Integer.MAX_VALUE));
         info.setAlignmentX(Component.LEFT_ALIGNMENT); info.setForeground(Estilos.TEXTO_SECUNDARIO); c.add(info); c.add(Box.createVerticalStrut(16));
@@ -47,19 +54,19 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
     }
     private JLabel label(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
     @Override public void refrescar() {
-        try { Cliente cl = config.obtenerClientes().consultarPerfil(sesion.getSesion()); encabezado.setUsuario(cl.obtenerNombre()); info.setText("Documento: " + cl.obtenerIdentificacion() + "  |  Estado: " + cl.obtenerEstado()); nombre.setText(cl.obtenerNombre()); correo.setText(cl.obtenerCorreo()); telefono.setText(cl.obtenerTelefono()); msgPerfil.setText(" "); msgClave.setText(" "); }
+        try { Cliente cl = gatewayCliente.consultarPerfil(sesion.getSesion()); encabezado.setUsuario(cl.obtenerNombre()); info.setText("Documento: " + cl.obtenerIdentificacion() + "  |  Estado: " + cl.obtenerEstado()); nombre.setText(cl.obtenerNombre()); correo.setText(cl.obtenerCorreo()); telefono.setText(cl.obtenerTelefono()); msgPerfil.setText(" "); msgClave.setText(" "); }
         catch (Exception ex) { msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
     }
     private void guardar() {
-        try { config.obtenerClientes().actualizarPerfil(sesion.getSesion(), nombre.getText(), correo.getText(), telefono.getText()); msgPerfil.setForeground(Estilos.EXITO); msgPerfil.setText("Perfil actualizado correctamente."); refrescar(); }
+        try { gatewayCliente.actualizarPerfil(sesion.getSesion(), nombre.getText(), correo.getText(), telefono.getText()); msgPerfil.setForeground(Estilos.EXITO); msgPerfil.setText("Perfil actualizado correctamente."); refrescar(); }
         catch (Exception ex) { msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
     }
     private void cambiarClave() {
         char[] actual = claveActual.getPassword(); char[] nueva = claveNueva.getPassword(); char[] conf = claveConfirm.getPassword();
         if (!java.util.Arrays.equals(nueva, conf)) { msgClave.setForeground(Estilos.ERROR); msgClave.setText("La confirmación no coincide."); claveNueva.limpiar(); claveConfirm.limpiar(); return; }
         try {
-            Sesion nuevaSesion = config.obtenerAutenticacion().cambiarClave(sesion.getSesion().obtenerIdentificador(), actual, nueva);
-            sesion.iniciar(nuevaSesion);
+            ResultadoLogin r = gatewayAuth.cambiarClave(sesion.getSesion().obtenerIdentificador(), actual, nueva);
+            sesion.iniciar(r.sesion(), r.usuario());
             claveActual.limpiar(); claveNueva.limpiar(); claveConfirm.limpiar();
             msgClave.setForeground(Estilos.EXITO); msgClave.setText("Contraseña actualizada. La sesión fue renovada.");
         } catch (Exception ex) { claveActual.limpiar(); claveNueva.limpiar(); claveConfirm.limpiar(); msgClave.setForeground(Estilos.ERROR); msgClave.setText(ex.getMessage()); }

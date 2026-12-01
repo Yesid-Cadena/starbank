@@ -102,6 +102,33 @@ public class GatewayAutenticacionRemoto implements GatewayAutenticacion {
         }
     }
 
+    @Override
+    public ResultadoLogin cambiarClave(String tokenSesion, char[] claveActual, char[] claveNueva) {
+        com.starbank.api.dto.CambioClaveSolicitud req = new com.starbank.api.dto.CambioClaveSolicitud();
+        req.claveActual = claveActual == null ? null : new String(claveActual);
+        req.claveNueva = claveNueva == null ? null : new String(claveNueva);
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(baseUrl + "/api/auth/clave"))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .header("Authorization", "Bearer " + tokenSesion)
+                    .POST(HttpRequest.BodyPublishers.ofString(JsonUtil.aJson(req)))
+                    .build();
+            HttpResponse<String> resp = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
+                SesionRespuesta sr = JsonUtil.desdeJson(resp.body(), SesionRespuesta.class);
+                return aResultado(sr);
+            }
+            throw mapearError(resp);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            throw new PersistenciaException("No se pudo conectar con el servidor StarBank.", e);
+        }
+    }
+
     private ResultadoLogin aResultado(SesionRespuesta sr) {
         Usuario usuario = aUsuario(sr.usuario);
         LocalDateTime exp = sr.expiraEn == null ? LocalDateTime.now().plusMinutes(15) : LocalDateTime.parse(sr.expiraEn);

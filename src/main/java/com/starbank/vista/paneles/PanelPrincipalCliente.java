@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.*;
 import com.starbank.vista.componentes.BotonMenu;
 import com.starbank.vista.estilos.Estilos;
 import javax.swing.*;
@@ -15,7 +16,6 @@ import java.util.Map;
 public class PanelPrincipalCliente extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel contenido = new JPanel(cards);
-    private final ConfiguracionServicios config;
     private final SesionControlador sesion;
     private final Runnable alCerrarSesion;
     private final Map<String, BotonMenu> botones = new LinkedHashMap<>();
@@ -28,20 +28,28 @@ public class PanelPrincipalCliente extends JPanel {
     private boolean modoEstrecho = false;
 
     public PanelPrincipalCliente(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
-        this.config = config; this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
+        this(sesion, alCerrarSesion,
+                new GatewayClienteLocal(config), new GatewayCuentaLocal(config),
+                new GatewayTransaccionLocal(config), new GatewayAutenticacionLocal(config));
+    }
+
+    public PanelPrincipalCliente(SesionControlador sesion, Runnable alCerrarSesion,
+                                 GatewayCliente gatewayCliente, GatewayCuenta gatewayCuenta,
+                                 GatewayTransaccion gatewayTransaccion, GatewayAutenticacion gatewayAuth) {
+        this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
         setLayout(new BorderLayout());
         construirSidebar();
         construirTopBar();
         add(sidebar, BorderLayout.WEST);
         add(contenido, BorderLayout.CENTER);
 
-        registrar("inicio", new PanelInicioCliente(config, sesion, this::mostrar));
-        registrar("cuentas", new PanelCuentasCliente(config, sesion));
-        registrar("depositar", new PanelDepositoCliente(config, sesion));
-        registrar("retirar", new PanelRetiroCliente(config, sesion));
-        registrar("transferir", new PanelTransferenciaCliente(config, sesion));
-        registrar("movimientos", new PanelMovimientosCliente(config, sesion));
-        registrar("perfil", new PanelPerfilCliente(config, sesion, alCerrarSesion));
+        registrar("inicio", new PanelInicioCliente(gatewayCuenta, gatewayTransaccion, sesion, this::mostrar));
+        registrar("cuentas", new PanelCuentasCliente(gatewayCuenta, sesion));
+        registrar("depositar", new PanelDepositoCliente(gatewayCuenta, gatewayTransaccion, sesion));
+        registrar("retirar", new PanelRetiroCliente(gatewayCuenta, gatewayTransaccion, sesion));
+        registrar("transferir", new PanelTransferenciaCliente(gatewayCuenta, gatewayTransaccion, sesion));
+        registrar("movimientos", new PanelMovimientosCliente(gatewayCuenta, gatewayTransaccion, sesion));
+        registrar("perfil", new PanelPerfilCliente(gatewayCliente, gatewayAuth, sesion));
         registrar("atencion", new PanelPendiente("Atención al cliente"));
         seleccionar("inicio");
         addComponentListener(new ComponentAdapter() { @Override public void componentResized(ComponentEvent e) { actualizarResponsive(); } });

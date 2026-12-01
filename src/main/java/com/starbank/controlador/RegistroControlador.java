@@ -1,17 +1,24 @@
 package com.starbank.controlador;
 
 import com.starbank.configuracion.ConfiguracionServicios;
+import com.starbank.controlador.gateway.GatewayRegistro;
+import com.starbank.controlador.gateway.GatewayRegistroLocal;
+import com.starbank.excepciones.RegistroDuplicadoException;
 import com.starbank.excepciones.ValidacionException;
 import java.util.Arrays;
 
 public class RegistroControlador {
-    private final ConfiguracionServicios config;
+    private final GatewayRegistro gateway;
     private final RegistroVista vista;
     private final Runnable volverLogin;
     private boolean procesando;
 
     public RegistroControlador(ConfiguracionServicios config, RegistroVista vista, Runnable volverLogin) {
-        this.config = config;
+        this(new GatewayRegistroLocal(config), vista, volverLogin);
+    }
+
+    public RegistroControlador(GatewayRegistro gateway, RegistroVista vista, Runnable volverLogin) {
+        this.gateway = gateway;
         this.vista = vista;
         this.volverLogin = volverLogin;
     }
@@ -29,7 +36,7 @@ public class RegistroControlador {
         procesando = true;
         vista.mostrarCargando(true);
         try {
-            config.obtenerClientes().registrar(documento, nombre, correo, telefono, clave);
+            gateway.registrar(documento, nombre, correo, telefono, clave);
             vista.mostrarExito("Registro exitoso. Ya puedes iniciar sesión.");
             vista.limpiarFormulario();
             return true;
@@ -37,12 +44,12 @@ public class RegistroControlador {
             vista.mostrarError(e.getMessage());
             return false;
         } catch (Exception e) {
-            vista.mostrarError("No se pudo completar el registro.");
+            vista.mostrarError("No se pudo completar el registro: " + e.getMessage());
             return false;
         } finally {
             procesando = false;
             vista.mostrarCargando(false);
-            Arrays.fill(confirmacion, '\0');
+            if (confirmacion != null) Arrays.fill(confirmacion, '\0');
         }
     }
 

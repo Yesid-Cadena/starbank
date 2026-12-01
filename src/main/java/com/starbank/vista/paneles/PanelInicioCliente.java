@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cuenta;
 import com.starbank.modelo.entidades.Transaccion;
 import com.starbank.modelo.enumeraciones.EstadoTransaccion;
@@ -15,7 +16,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.Refrescable {
-    private final ConfiguracionServicios config;
+    private final GatewayCuenta gatewayCuenta; private final GatewayTransaccion gatewayTransaccion;
     private final SesionControlador sesion;
     private final Consumer<String> navegar;
     private final EncabezadoModulo encabezado = new EncabezadoModulo("Inicio", "Resumen de tu actividad financiera");
@@ -23,8 +24,9 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
     private boolean saldoVisible = true;
     private int cuentaSeleccionada = 0;
 
-    public PanelInicioCliente(ConfiguracionServicios config, SesionControlador sesion, Consumer<String> navegar) {
-        this.config = config; this.sesion = sesion; this.navegar = navegar;
+    public PanelInicioCliente(ConfiguracionServicios config, SesionControlador sesion, Consumer<String> navegar) { this(new GatewayCuentaLocal(config), new GatewayTransaccionLocal(config), sesion, navegar); }
+    public PanelInicioCliente(GatewayCuenta gatewayCuenta, GatewayTransaccion gatewayTransaccion, SesionControlador sesion, Consumer<String> navegar) {
+        this.gatewayCuenta = gatewayCuenta; this.gatewayTransaccion = gatewayTransaccion; this.sesion = sesion; this.navegar = navegar;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO);
         add(encabezado, BorderLayout.NORTH);
         cuerpo.setOpaque(false); cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS));
@@ -39,7 +41,7 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
             var s = sesion.getSesion();
             var cliente = sesion.usuarioActual();
             encabezado.setUsuario(cliente.obtenerNombre());
-            List<Cuenta> cuentas = config.obtenerCuentas().consultarPorCliente(s);
+            List<Cuenta> cuentas = gatewayCuenta.consultarPorCliente(s);
             BigDecimal total = cuentas.stream().filter(c -> c.obtenerEstado().name().equals("ACTIVA")).map(Cuenta::consultarSaldo).reduce(BigDecimal.ZERO, BigDecimal::add);
             long activas = cuentas.stream().filter(c -> c.obtenerEstado().name().equals("ACTIVA")).count();
 
@@ -83,7 +85,7 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
 
                 JLabel ult = new JLabel("Últimos movimientos"); ult.setFont(Estilos.FUENTE_SUBTITULO); ult.setForeground(Estilos.TEXTO); ult.setAlignmentX(Component.LEFT_ALIGNMENT);
                 cuerpo.add(ult); cuerpo.add(Box.createVerticalStrut(10));
-                List<Transaccion> movs = config.obtenerTransacciones().historialCuenta(s, cuenta.obtenerNumeroCuenta());
+                List<Transaccion> movs = gatewayTransaccion.historialCuenta(s, cuenta.obtenerNumeroCuenta(), null, null, null);
                 int from = Math.max(0, movs.size() - 5);
                 for (Transaccion t : movs.subList(from, movs.size())) cuerpo.add(filaMovimiento(t, cuenta.obtenerNumeroCuenta()));
                 if (movs.isEmpty()) { JLabel n = new JLabel("No hay movimientos registrados."); n.setForeground(Estilos.TEXTO_SECUNDARIO); n.setAlignmentX(Component.LEFT_ALIGNMENT); cuerpo.add(n); }

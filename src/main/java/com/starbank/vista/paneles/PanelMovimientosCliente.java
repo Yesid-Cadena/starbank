@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cuenta;
 import com.starbank.modelo.entidades.Transaccion;
 import com.starbank.modelo.enumeraciones.EstadoTransaccion;
@@ -16,15 +17,16 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 public class PanelMovimientosCliente extends JPanel implements PanelPrincipalCliente.Refrescable {
-    private final ConfiguracionServicios config; private final SesionControlador sesion;
+    private final GatewayCuenta gatewayCuenta; private final GatewayTransaccion gatewayTransaccion; private final SesionControlador sesion;
     private final EncabezadoModulo encabezado = new EncabezadoModulo("Movimientos", "Consulta el historial de tus cuentas");
     private final JComboBox<String> cbCuenta = new JComboBox<>();
     private final JComboBox<String> cbTipo = new JComboBox<>(new String[]{"Todos", "DEPOSITO", "RETIRO", "TRANSFERENCIA"});
     private final JPanel lista = new JPanel();
     private List<Cuenta> cuentas = List.of();
 
-    public PanelMovimientosCliente(ConfiguracionServicios config, SesionControlador sesion) {
-        this.config = config; this.sesion = sesion;
+    public PanelMovimientosCliente(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayCuentaLocal(config), new GatewayTransaccionLocal(config), sesion); }
+    public PanelMovimientosCliente(GatewayCuenta gatewayCuenta, GatewayTransaccion gatewayTransaccion, SesionControlador sesion) {
+        this.gatewayCuenta = gatewayCuenta; this.gatewayTransaccion = gatewayTransaccion; this.sesion = sesion;
         setLayout(new BorderLayout()); setBackground(Estilos.FONDO); add(encabezado, BorderLayout.NORTH);
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0)); top.setOpaque(false); top.setBorder(new EmptyBorder(16,24,0,24));
         top.add(new JLabel("Cuenta:")); top.add(cbCuenta); top.add(new JLabel("Tipo:")); top.add(cbTipo);
@@ -39,7 +41,7 @@ public class PanelMovimientosCliente extends JPanel implements PanelPrincipalCli
     @Override public void refrescar() {
         try {
             encabezado.setUsuario(sesion.usuarioActual().obtenerNombre());
-            cuentas = config.obtenerCuentas().consultarPorCliente(sesion.getSesion());
+            cuentas = gatewayCuenta.consultarPorCliente(sesion.getSesion());
             cbCuenta.removeAllItems();
             cbCuenta.addItem("Todas mis cuentas");
             for (Cuenta c : cuentas) cbCuenta.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta());
@@ -56,10 +58,10 @@ public class PanelMovimientosCliente extends JPanel implements PanelPrincipalCli
             List<Transaccion> movs;
             String numeroSeleccionado = null;
             if (cbCuenta.getSelectedIndex() <= 0) {
-                movs = config.obtenerTransacciones().historialCliente(sesion.getSesion(), tipo, null, null);
+                movs = gatewayTransaccion.historialCliente(sesion.getSesion(), tipo, null, null);
             } else {
                 numeroSeleccionado = cuentas.get(cbCuenta.getSelectedIndex() - 1).obtenerNumeroCuenta();
-                movs = config.obtenerTransacciones().historialCuenta(sesion.getSesion(), numeroSeleccionado, tipo, null, null);
+                movs = gatewayTransaccion.historialCuenta(sesion.getSesion(), numeroSeleccionado, tipo, null, null);
             }
             Set<String> propias = cuentas.stream().map(Cuenta::obtenerNumeroCuenta).collect(Collectors.toSet());
             if (movs.isEmpty()) lista.add(new EstadoVacio("Sin movimientos", "No se encontraron movimientos con los filtros seleccionados."));

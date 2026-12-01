@@ -1,11 +1,11 @@
 package com.starbank.vista.ventanas;
 
-import com.starbank.cliente.remoto.GatewayAutenticacionRemoto;
+import com.starbank.cliente.remoto.*;
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.LoginControlador;
 import com.starbank.controlador.RegistroControlador;
 import com.starbank.controlador.SesionControlador;
-import com.starbank.controlador.gateway.GatewayAutenticacion;
+import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.enumeraciones.Rol;
 import com.starbank.vista.estilos.Estilos;
 import com.starbank.vista.paneles.*;
@@ -28,9 +28,7 @@ public class VentanaPrincipal extends JFrame {
     private PanelPrincipalCliente panelCliente;
     private PanelPrincipalAdmin panelAdmin;
 
-    public VentanaPrincipal(Supplier<ConfiguracionServicios> proveedorConfig) {
-        this(proveedorConfig, false);
-    }
+    public VentanaPrincipal(Supplier<ConfiguracionServicios> proveedorConfig) { this(proveedorConfig, false); }
 
     public VentanaPrincipal(Supplier<ConfiguracionServicios> proveedorConfig, boolean modoRemoto) {
         super("StarBank - Tu dinero, tus metas, nuestro compromiso");
@@ -63,11 +61,8 @@ public class VentanaPrincipal extends JFrame {
 
     public void iniciar() {
         setVisible(true);
-        if (modoRemoto) {
-            construirAplicacionRemota();
-        } else {
-            cargarServicios();
-        }
+        if (modoRemoto) construirAplicacionRemota();
+        else cargarServicios();
     }
 
     private void cargarServicios() {
@@ -94,15 +89,24 @@ public class VentanaPrincipal extends JFrame {
 
     private void construirAplicacionRemota() {
         panelCarga.setEstado("Conectando con servidor...");
-        GatewayAutenticacion gateway = new GatewayAutenticacionRemoto(apiRemota);
-        sesionControlador = new SesionControlador(gateway);
-        panelLogin = new PanelLogin(null);
-        panelLogin.mostrarModoRemoto(apiRemota);
-        LoginControlador loginControlador = new LoginControlador(gateway, sesionControlador, panelLogin, this::navegarPorRol);
+        GatewayAutenticacion gatewayAuth = new GatewayAutenticacionRemoto(apiRemota);
+        GatewayRegistro gatewayRegistro = new GatewayRegistroRemoto(apiRemota);
+        GatewayCliente gatewayCliente = new GatewayClienteRemoto(apiRemota);
+        GatewayCuenta gatewayCuenta = new GatewayCuentaRemoto(apiRemota);
+        GatewayTransaccion gatewayTransaccion = new GatewayTransaccionRemoto(apiRemota);
+        sesionControlador = new SesionControlador(gatewayAuth);
+        panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
+        panelRegistro = new PanelRegistro();
+        LoginControlador loginControlador = new LoginControlador(gatewayAuth, sesionControlador, panelLogin, this::navegarPorRol);
+        RegistroControlador registroControlador = new RegistroControlador(gatewayRegistro, panelRegistro, () -> cards.show(root, "login"));
         panelLogin.setControlador(loginControlador);
+        panelRegistro.setControlador(registroControlador);
+        panelCliente = new PanelPrincipalCliente(sesionControlador, this::volverLogin, gatewayCliente, gatewayCuenta, gatewayTransaccion, gatewayAuth);
+        panelAdmin = null;
         root.add(panelLogin, "login");
-        root.add(crearPanelRemotoNoDisponible("cliente"), "cliente");
-        root.add(crearPanelRemotoNoDisponible("administrador"), "admin");
+        root.add(panelRegistro, "registro");
+        root.add(panelCliente, "cliente");
+        root.add(crearPanelRemotoNoDisponible(), "admin");
         panelCarga.detener();
         cards.show(root, "login");
     }
@@ -123,34 +127,22 @@ public class VentanaPrincipal extends JFrame {
         root.add(panelAdmin, "admin");
     }
 
-    private JPanel crearPanelRemotoNoDisponible(String rol) {
+    private JPanel crearPanelRemotoNoDisponible() {
         JPanel p = new JPanel(new BorderLayout());
         p.setBackground(Estilos.FONDO);
         JPanel card = new JPanel();
         card.setOpaque(false);
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
         card.setBorder(new EmptyBorder(40, 40, 40, 40));
-        JLabel t = new JLabel("Sesión remota autenticada");
-        t.setFont(Estilos.FUENTE_TITULO);
-        t.setForeground(Estilos.TEXTO);
-        t.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel d = new JLabel("<html>La autenticación remota está activa para el rol " + rol + ".<br>Los demás módulos están deshabilitados en modo remoto en esta fase.<br>Use el modo local para operaciones bancarias y administrativas.</html>");
-        d.setFont(Estilos.FUENTE_NORMAL);
-        d.setForeground(Estilos.TEXTO_SECUNDARIO);
-        d.setAlignmentX(Component.LEFT_ALIGNMENT);
-        JLabel u = new JLabel(" ");
-        u.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD));
-        u.setForeground(Estilos.TEXTO);
-        u.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel t = new JLabel("Módulo administrativo remoto no disponible");
+        t.setFont(Estilos.FUENTE_TITULO); t.setForeground(Estilos.TEXTO); t.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel d = new JLabel("<html>La autenticación remota funciona, pero los módulos administrativos aún no están expuestos en modo remoto en esta fase.<br>Use el modo local para administración.</html>");
+        d.setFont(Estilos.FUENTE_NORMAL); d.setForeground(Estilos.TEXTO_SECUNDARIO); d.setAlignmentX(Component.LEFT_ALIGNMENT);
         JButton cerrar = new JButton("Cerrar sesión");
-        cerrar.addActionListener(e -> {
-            if (sesionControlador != null) sesionControlador.cerrar();
-            volverLogin();
-        });
+        cerrar.addActionListener(e -> { if (sesionControlador != null) sesionControlador.cerrar(); volverLogin(); });
         cerrar.setAlignmentX(Component.LEFT_ALIGNMENT);
-        card.add(t); card.add(Box.createVerticalStrut(10)); card.add(d); card.add(Box.createVerticalStrut(20)); card.add(u); card.add(Box.createVerticalStrut(20)); card.add(cerrar);
+        card.add(t); card.add(Box.createVerticalStrut(10)); card.add(d); card.add(Box.createVerticalStrut(20)); card.add(cerrar);
         p.add(card, BorderLayout.NORTH);
-        p.putClientProperty("usuarioLabel", u);
         return p;
     }
 
@@ -158,27 +150,13 @@ public class VentanaPrincipal extends JFrame {
         if (rol == Rol.ADMINISTRADOR) {
             cards.show(root, "admin");
             if (panelAdmin != null) panelAdmin.mostrarInicio();
-            actualizarPanelRemoto("admin");
         } else {
             cards.show(root, "cliente");
             if (panelCliente != null) panelCliente.mostrarInicio();
-            actualizarPanelRemoto("cliente");
         }
     }
 
-    private void actualizarPanelRemoto(String nombre) {
-        if (!modoRemoto) return;
-        for (Component c : root.getComponents()) {
-            if (c instanceof JComponent jc && jc.getClientProperty("usuarioLabel") instanceof JLabel lbl) {
-                try { lbl.setText("Usuario autenticado: " + sesionControlador.usuarioActual().obtenerNombre() + " (" + sesionControlador.usuarioActual().obtenerRol() + ")"); }
-                catch (Exception ignored) { }
-            }
-        }
-    }
-
-    private void volverLogin() {
-        cards.show(root, "login");
-    }
+    private void volverLogin() { cards.show(root, "login"); }
 
     private void confirmarSalida() {
         int op = JOptionPane.showConfirmDialog(this, "¿Desea cerrar StarBank?", "Confirmar salida", JOptionPane.YES_NO_OPTION);

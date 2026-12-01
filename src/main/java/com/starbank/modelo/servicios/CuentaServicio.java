@@ -129,7 +129,7 @@ public final class CuentaServicio {
         Cuenta cuenta = consultar(numero);
         String identificacion = Validaciones.texto(identificacionCliente, "El cliente");
         if (!cuenta.obtenerCliente().obtenerIdentificacion().equals(identificacion)) {
-            throw new OperacionRechazadaException("La cuenta no pertenece al cliente indicado.");
+            throw new com.starbank.excepciones.AccesoDenegadoException("La cuenta no pertenece al cliente indicado.");
         }
         return cuenta;
     }

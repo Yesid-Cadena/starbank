@@ -125,13 +125,13 @@ class TransaccionServicioTest extends BancoPrueba {
 
     @Test
     void clienteNoPuedeOperarNiConsultarHistorialDeCuentaAjena() {
-        assertThrows(OperacionRechazadaException.class,
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class,
                 () -> operaciones.depositar("002", origen, BigDecimal.ONE, "Ajena"));
-        assertThrows(OperacionRechazadaException.class,
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class,
                 () -> operaciones.retirar("002", origen, BigDecimal.ONE, "Ajena"));
-        assertThrows(OperacionRechazadaException.class,
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class,
                 () -> operaciones.transferir("002", origen, destino, BigDecimal.ONE, "Ajena"));
-        assertThrows(OperacionRechazadaException.class, () -> operaciones.historialCuenta("002", origen));
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class, () -> operaciones.historialCuenta("002", origen));
         assertTrue(transacciones.listar().isEmpty());
     }
 
