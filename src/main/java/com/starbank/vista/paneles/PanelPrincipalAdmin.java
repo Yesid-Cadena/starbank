@@ -33,9 +33,9 @@ public class PanelPrincipalAdmin extends JPanel {
         registrar("clientes", new PanelAdminClientes(admin, sesion));
         registrar("cuentas", new PanelAdminCuentas(admin, sesion));
         registrar("transacciones", new PanelAdminTransacciones(admin, sesion));
-        registrar("solicitudes", new PanelPendiente("Solicitudes"));
+        registrar("solicitudes", new PanelAdminSolicitudes(admin, sesion));
         registrar("auditoria", new PanelAdminAuditoria(admin, sesion));
-        registrar("reportes", new PanelPendiente("Reportes"));
+        registrar("reportes", new PanelAdminReportes(admin, sesion));
         add(contenido, BorderLayout.CENTER);
         seleccionar("resumen");
     }
