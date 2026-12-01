@@ -35,6 +35,8 @@ public final class Main {
         boolean servidor = argumentos.contains("--servidor");
         boolean httpDev = argumentos.contains("--http") || argumentos.contains("--inseguro-http");
         String apiRemota = leerArg(argumentos, "--api");
+        if (apiRemota == null || apiRemota.isBlank()) apiRemota = System.getenv("STARBANK_API_URL");
+        if (apiRemota == null || apiRemota.isBlank()) apiRemota = leerApiDesdeConfig();
         boolean remoto = argumentos.contains("--remoto") || apiRemota != null;
         int puertoDefecto = httpDev ? 8080 : 8443;
         int puerto = leerPuerto(argumentos, puertoDefecto);
@@ -158,6 +160,22 @@ public final class Main {
             String a = args.get(i);
             if (a.startsWith(prefijo)) return a.substring(prefijo.length());
             if (a.equals(nombre) && i + 1 < args.size()) return args.get(i + 1);
+        }
+        return null;
+    }
+
+    private static String leerApiDesdeConfig() {
+        java.nio.file.Path[] rutas = new java.nio.file.Path[] {
+                java.nio.file.Path.of(System.getProperty("user.home"), ".config", "starbank", "client.properties"),
+                java.nio.file.Path.of("starbank-client.properties")
+        };
+        for (java.nio.file.Path ruta : rutas) {
+            if (!java.nio.file.Files.isRegularFile(ruta)) continue;
+            java.util.Properties p = new java.util.Properties();
+            try (java.io.InputStream in = java.nio.file.Files.newInputStream(ruta)) { p.load(in); }
+            catch (Exception ignored) { continue; }
+            String api = p.getProperty("starbank.api.url");
+            if (api != null && !api.isBlank()) return api.trim();
         }
         return null;
     }
