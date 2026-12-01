@@ -76,4 +76,12 @@ public class PanelDepositoCliente extends JPanel implements PanelPrincipalClient
             @Override protected void done() { btn.setEnabled(true); if (err != null) { mensaje.setForeground(Estilos.ERROR); mensaje.setText(err.getMessage()); } else { try { Transaccion t = get(); mensaje.setForeground(Estilos.EXITO); mensaje.setText("Depósito exitoso. Comprobante: " + t.obtenerIdentificador()); monto.setText(""); descripcion.setText(""); refrescar(); } catch (Exception ex) { mensaje.setForeground(Estilos.ERROR); mensaje.setText(ex.getMessage()); } } }
         }.execute();
     }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
+    }
 }

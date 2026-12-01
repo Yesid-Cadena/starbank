@@ -137,5 +137,18 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
     }
 
     private JPanel tarjetaBlanca() { JPanel p = new JPanel(); p.setBackground(Color.WHITE); p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Estilos.BORDE), new EmptyBorder(14,16,14,16))); return p; }
-    private void mostrarError(Exception ex) { cuerpo.add(new EstadoVacio("No se pudo cargar la información", ex.getMessage() == null ? "Error inesperado." : ex.getMessage())); }
+    private void mostrarError(Exception ex) {
+        if (ex instanceof com.starbank.excepciones.SesionExpiradaException || ex instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(ex); return;
+        }
+        cuerpo.add(new EstadoVacio("No se pudo cargar la información", ex.getMessage() == null ? "Error inesperado." : ex.getMessage()));
+    }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
+    }
 }

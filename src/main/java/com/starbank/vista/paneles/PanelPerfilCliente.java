@@ -55,11 +55,11 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
     private JLabel label(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
     @Override public void refrescar() {
         try { Cliente cl = gatewayCliente.consultarPerfil(sesion.getSesion()); encabezado.setUsuario(cl.obtenerNombre()); info.setText("Documento: " + cl.obtenerIdentificacion() + "  |  Estado: " + cl.obtenerEstado()); nombre.setText(cl.obtenerNombre()); correo.setText(cl.obtenerCorreo()); telefono.setText(cl.obtenerTelefono()); msgPerfil.setText(" "); msgClave.setText(" "); }
-        catch (Exception ex) { msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
+        catch (Exception ex) { if (ex instanceof com.starbank.excepciones.SesionExpiradaException || ex instanceof com.starbank.excepciones.SesionInvalidaException) { sesion.notificarSesionInvalida(ex); return; } msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
     }
     private void guardar() {
         try { gatewayCliente.actualizarPerfil(sesion.getSesion(), nombre.getText(), correo.getText(), telefono.getText()); msgPerfil.setForeground(Estilos.EXITO); msgPerfil.setText("Perfil actualizado correctamente."); refrescar(); }
-        catch (Exception ex) { msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
+        catch (Exception ex) { if (ex instanceof com.starbank.excepciones.SesionExpiradaException || ex instanceof com.starbank.excepciones.SesionInvalidaException) { sesion.notificarSesionInvalida(ex); return; } msgPerfil.setForeground(Estilos.ERROR); msgPerfil.setText(ex.getMessage()); }
     }
     private void cambiarClave() {
         char[] actual = claveActual.getPassword(); char[] nueva = claveNueva.getPassword(); char[] conf = claveConfirm.getPassword();
@@ -70,5 +70,13 @@ public class PanelPerfilCliente extends JPanel implements PanelPrincipalCliente.
             claveActual.limpiar(); claveNueva.limpiar(); claveConfirm.limpiar();
             msgClave.setForeground(Estilos.EXITO); msgClave.setText("Contraseña actualizada. La sesión fue renovada.");
         } catch (Exception ex) { claveActual.limpiar(); claveNueva.limpiar(); claveConfirm.limpiar(); msgClave.setForeground(Estilos.ERROR); msgClave.setText(ex.getMessage()); }
+    }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
     }
 }

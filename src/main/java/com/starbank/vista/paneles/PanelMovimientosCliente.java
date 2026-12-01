@@ -47,7 +47,7 @@ public class PanelMovimientosCliente extends JPanel implements PanelPrincipalCli
             for (Cuenta c : cuentas) cbCuenta.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta());
             if (cuentas.isEmpty()) { lista.removeAll(); lista.add(new EstadoVacio("Sin cuentas", "No hay cuentas para consultar movimientos.")); lista.revalidate(); lista.repaint(); }
             else cargar();
-        } catch (Exception ex) { lista.removeAll(); lista.add(new EstadoVacio("Error", ex.getMessage())); lista.revalidate(); lista.repaint(); }
+        } catch (Exception ex) { if (ex instanceof com.starbank.excepciones.SesionExpiradaException || ex instanceof com.starbank.excepciones.SesionInvalidaException) { sesion.notificarSesionInvalida(ex); return; } lista.removeAll(); lista.add(new EstadoVacio("Error", ex.getMessage())); lista.revalidate(); lista.repaint(); }
     }
 
     private void cargar() {
@@ -91,5 +91,13 @@ public class PanelMovimientosCliente extends JPanel implements PanelPrincipalCli
             }
         } catch (Exception ex) { lista.add(new EstadoVacio("Error", ex.getMessage())); }
         lista.revalidate(); lista.repaint();
+    }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
     }
 }

@@ -65,6 +65,52 @@ class ServidorHttpsTest {
         }
     }
 
+    @Test
+    void rechazaCertificadoNoConfiable() throws Exception {
+        SSLContext serverCtx = sslContext(ks, pass);
+        ConfiguracionMemoria config = new ConfiguracionMemoria();
+        StarBankServidor servidor = new StarBankServidor(config, 0, serverCtx);
+        servidor.iniciar();
+        try {
+            HttpClient clienteNoConfiable = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+            assertThrows(Exception.class, () -> clienteNoConfiable.send(
+                    HttpRequest.newBuilder().uri(URI.create("https://127.0.0.1:" + servidor.obtenerPuerto() + "/api/salud")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString()));
+        } finally {
+            servidor.detener();
+        }
+    }
+
+    @Test
+    void rechazaNombreServidorIncorrecto() throws Exception {
+        // Certificado válido solo para dns:localhost, sin IP SAN; conectar por 127.0.0.1 debe fallar verificación de hostname.
+        String keytool = System.getenv("JAVA_HOME") == null ? "keytool" : System.getenv("JAVA_HOME") + "/bin/keytool";
+        File ksHost = Files.createTempFile("starbank-host-", ".p12").toFile();
+        ksHost.delete();
+        Process p = new ProcessBuilder(keytool, "-genkeypair", "-alias", "starbank", "-keyalg", "RSA", "-keysize", "2048",
+                "-storetype", "PKCS12", "-keystore", ksHost.getAbsolutePath(), "-validity", "1",
+                "-storepass", pass, "-keypass", pass, "-dname", "CN=localhost, OU=Test, O=StarBank, L=Local, ST=Local, C=CO",
+                "-ext", "SAN=dns:localhost")
+                .redirectErrorStream(true).start();
+        p.getInputStream().readAllBytes();
+        assumeTrue(p.waitFor() == 0 && ksHost.exists(), "keytool no disponible");
+        try {
+            SSLContext serverCtx = sslContext(ksHost, pass);
+            StarBankServidor servidor = new StarBankServidor(new ConfiguracionMemoria(), 0, serverCtx);
+            servidor.iniciar();
+            try {
+                HttpClient cliente = HttpClient.newBuilder().sslContext(trustContext(ksHost, pass)).connectTimeout(Duration.ofSeconds(5)).build();
+                assertThrows(Exception.class, () -> cliente.send(
+                        HttpRequest.newBuilder().uri(URI.create("https://127.0.0.1:" + servidor.obtenerPuerto() + "/api/salud")).GET().build(),
+                        HttpResponse.BodyHandlers.ofString()));
+            } finally {
+                servidor.detener();
+            }
+        } finally {
+            ksHost.delete();
+        }
+    }
+
     private static SSLContext sslContext(File ks, String pass) throws Exception {
         KeyStore k = KeyStore.getInstance("PKCS12");
         try (var in = Files.newInputStream(ks.toPath())) { k.load(in, pass.toCharArray()); }

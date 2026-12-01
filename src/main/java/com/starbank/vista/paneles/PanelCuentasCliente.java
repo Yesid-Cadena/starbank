@@ -124,4 +124,12 @@ public class PanelCuentasCliente extends JPanel implements PanelPrincipalCliente
     }
 
     private JPanel tarjeta() { JPanel p = new JPanel(); p.setBackground(Color.WHITE); p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Estilos.BORDE), new EmptyBorder(14,16,14,16))); return p; }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
+    }
 }

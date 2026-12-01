@@ -134,4 +134,12 @@ public class PanelPrincipalCliente extends JPanel {
     public void mostrarInicio() { mostrar("inicio"); }
 
     public interface Refrescable { void refrescar(); }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
+    }
 }

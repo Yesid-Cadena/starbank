@@ -89,12 +89,15 @@ public class VentanaPrincipal extends JFrame {
 
     private void construirAplicacionRemota() {
         panelCarga.setEstado("Conectando con servidor...");
-        GatewayAutenticacion gatewayAuth = new GatewayAutenticacionRemoto(apiRemota);
-        GatewayRegistro gatewayRegistro = new GatewayRegistroRemoto(apiRemota);
-        GatewayCliente gatewayCliente = new GatewayClienteRemoto(apiRemota);
-        GatewayCuenta gatewayCuenta = new GatewayCuentaRemoto(apiRemota);
-        GatewayTransaccion gatewayTransaccion = new GatewayTransaccionRemoto(apiRemota);
+        java.net.http.HttpClient http = crearHttpClientRemoto();
+        GatewayAutenticacion gatewayAuth = new GatewayAutenticacionRemoto(apiRemota, http);
+        GatewayRegistro gatewayRegistro = new GatewayRegistroRemoto(apiRemota, http);
+        GatewayCliente gatewayCliente = new GatewayClienteRemoto(apiRemota, http);
+        GatewayCuenta gatewayCuenta = new GatewayCuentaRemoto(apiRemota, http);
+        GatewayTransaccion gatewayTransaccion = new GatewayTransaccionRemoto(apiRemota, http);
+        GatewayAdmin gatewayAdmin = new GatewayAdminRemoto(apiRemota, http);
         sesionControlador = new SesionControlador(gatewayAuth);
+        sesionControlador.setAlInvalidarSesion(msg -> manejarSesionInvalida(msg));
         panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
         panelRegistro = new PanelRegistro();
         LoginControlador loginControlador = new LoginControlador(gatewayAuth, sesionControlador, panelLogin, this::navegarPorRol);
@@ -102,17 +105,54 @@ public class VentanaPrincipal extends JFrame {
         panelLogin.setControlador(loginControlador);
         panelRegistro.setControlador(registroControlador);
         panelCliente = new PanelPrincipalCliente(sesionControlador, this::volverLogin, gatewayCliente, gatewayCuenta, gatewayTransaccion, gatewayAuth);
-        panelAdmin = null;
+        panelAdmin = new PanelPrincipalAdmin(gatewayAdmin, sesionControlador, this::volverLogin);
         root.add(panelLogin, "login");
         root.add(panelRegistro, "registro");
         root.add(panelCliente, "cliente");
-        root.add(crearPanelRemotoNoDisponible(), "admin");
+        root.add(panelAdmin, "admin");
         panelCarga.detener();
         cards.show(root, "login");
     }
 
+    private java.net.http.HttpClient crearHttpClientRemoto() {
+        try {
+            java.net.http.HttpClient.Builder b = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5));
+            javax.net.ssl.SSLContext ssl = crearSslContextCliente();
+            if (ssl != null) b.sslContext(ssl);
+            return b.build();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("No se pudo configurar el cliente remoto: " + e.getMessage(), e);
+        }
+    }
+
+    static javax.net.ssl.SSLContext crearSslContextCliente() {
+        String ts = System.getenv("STARBANK_TLS_TRUSTSTORE");
+        if (ts == null || ts.isBlank()) return null;
+        String clave = System.getenv("STARBANK_TLS_TRUSTSTORE_CLAVE");
+        String tipo = System.getenv().getOrDefault("STARBANK_TLS_TRUSTSTORE_TIPO", "PKCS12");
+        if (clave == null) throw new IllegalArgumentException("Defina STARBANK_TLS_TRUSTSTORE_CLAVE para usar el truststore TLS.");
+        try (java.io.FileInputStream fis = new java.io.FileInputStream(ts)) {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance(tipo);
+            ks.load(fis, clave.toCharArray());
+            javax.net.ssl.TrustManagerFactory tmf = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init(ks);
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, tmf.getTrustManagers(), null);
+            return ctx;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("No se pudo configurar el truststore TLS del cliente.", e);
+        }
+    }
+
+    private void manejarSesionInvalida(String mensaje) {
+        if (sesionControlador != null) sesionControlador.limpiarLocal();
+        JOptionPane.showMessageDialog(this, mensaje, "Sesión", JOptionPane.WARNING_MESSAGE);
+        volverLogin();
+    }
+
     private void construirAplicacionLocal() {
         sesionControlador = new SesionControlador(config);
+        sesionControlador.setAlInvalidarSesion(msg -> manejarSesionInvalida(msg));
         panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
         panelRegistro = new PanelRegistro();
         LoginControlador loginControlador = new LoginControlador(config, sesionControlador, panelLogin, this::navegarPorRol);

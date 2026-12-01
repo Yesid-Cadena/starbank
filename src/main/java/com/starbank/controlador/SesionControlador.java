@@ -13,6 +13,7 @@ public class SesionControlador {
     private final GatewayAutenticacion gateway;
     private Sesion sesion;
     private Usuario usuario;
+    private volatile java.util.function.Consumer<String> alInvalidarSesion;
 
     public SesionControlador(ConfiguracionServicios config) {
         this.gateway = new GatewayAutenticacionLocal(config);
@@ -21,6 +22,8 @@ public class SesionControlador {
     public SesionControlador(GatewayAutenticacion gateway) {
         this.gateway = gateway;
     }
+
+    public void setAlInvalidarSesion(java.util.function.Consumer<String> alInvalidarSesion) { this.alInvalidarSesion = alInvalidarSesion; }
 
     public synchronized Sesion getSesion() { return sesion; }
 
@@ -36,6 +39,24 @@ public class SesionControlador {
         }
     }
 
+    public synchronized void limpiarLocal() { sesion = null; usuario = null; }
+
+    public void notificarSesionInvalida(Exception e) {
+        boolean notificar;
+        String mensaje;
+        synchronized (this) {
+            notificar = sesion != null || usuario != null;
+            sesion = null;
+            usuario = null;
+        }
+        mensaje = (e == null || e.getMessage() == null || e.getMessage().isBlank())
+                ? "La sesión expiró. Inicie sesión nuevamente." : e.getMessage();
+        java.util.function.Consumer<String> cb = alInvalidarSesion;
+        if (notificar && cb != null) {
+            javax.swing.SwingUtilities.invokeLater(() -> cb.accept(mensaje));
+        }
+    }
+
     public synchronized Usuario usuarioActual() {
         if (sesion == null) throw new SesionInvalidaException("No hay sesión activa.");
         if (usuario != null) return usuario;
@@ -43,8 +64,14 @@ public class SesionControlador {
             usuario = gateway.obtenerUsuario(sesion.obtenerIdentificador());
             return usuario;
         } catch (SesionExpiradaException | SesionInvalidaException e) {
+            Sesion s = sesion;
             sesion = null;
             usuario = null;
+            if (s != null) {
+                String mensaje = e.getMessage() == null ? "La sesión expiró. Inicie sesión nuevamente." : e.getMessage();
+                java.util.function.Consumer<String> cb = alInvalidarSesion;
+                if (cb != null) javax.swing.SwingUtilities.invokeLater(() -> cb.accept(mensaje));
+            }
             throw e;
         }
     }

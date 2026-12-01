@@ -50,6 +50,7 @@ public class StarBankServidor {
         server.createContext("/api/clientes/perfil", this::perfil);
         server.createContext("/api/cuentas", this::cuentas);
         server.createContext("/api/transacciones", this::transacciones);
+        server.createContext("/api/admin", this::admin);
     }
 
     public void iniciar() { server.start(); }
@@ -223,6 +224,133 @@ public class StarBankServidor {
         } catch (Exception e) { manejarError(ex, e); }
     }
 
+    private void admin(HttpExchange ex) throws IOException {
+        try {
+            String token = token(ex);
+            Sesion sesion = config.obtenerSesiones().validar(token);
+            // autorización se valida en servicios; adicionalmente forzamos rol admin temprano
+            config.obtenerAutorizacion().exigirAdministrador(token);
+            String path = ex.getRequestURI().getPath();
+            String m = ex.getRequestMethod();
+            if (path.equals("/api/admin/resumen") && "GET".equalsIgnoreCase(m)) { adminResumen(ex, sesion); return; }
+            if (path.equals("/api/admin/clientes") && "GET".equalsIgnoreCase(m)) { adminListarClientes(ex, sesion); return; }
+            if (path.startsWith("/api/admin/clientes/")) { adminClientes(ex, sesion, path, m); return; }
+            if (path.equals("/api/admin/cuentas") && "GET".equalsIgnoreCase(m)) { adminListarCuentas(ex, sesion); return; }
+            if (path.equals("/api/admin/cuentas") && "POST".equalsIgnoreCase(m)) { adminCrearCuenta(ex, sesion); return; }
+            if (path.startsWith("/api/admin/cuentas/")) { adminCuentas(ex, sesion, path, m); return; }
+            if (path.equals("/api/admin/transacciones") && "GET".equalsIgnoreCase(m)) { adminTransacciones(ex, sesion); return; }
+            if (path.equals("/api/admin/auditoria") && "GET".equalsIgnoreCase(m)) { adminAuditoria(ex, sesion); return; }
+            enviarError(ex, 404, "NO_ENCONTRADO", "Recurso no encontrado.");
+        } catch (Exception e) { manejarError(ex, e); }
+    }
+
+    private void adminResumen(HttpExchange ex, Sesion sesion) throws IOException {
+        var clientes = config.obtenerClientes().listarClientes(sesion);
+        java.util.List<Cuenta> cuentas = new java.util.ArrayList<>();
+        for (Cliente c : clientes) cuentas.addAll(config.obtenerCuentas().consultarPorCliente(sesion, c.obtenerIdentificacion()));
+        var txs = config.obtenerTransacciones().listarTodas(sesion);
+        var acts = config.obtenerAuditoria().listar(sesion, config.obtenerAutorizacion());
+        ResumenAdminRespuesta r = new ResumenAdminRespuesta();
+        r.totalClientes = clientes.size();
+        r.clientesActivos = (int) clientes.stream().filter(c -> c.obtenerEstado() == com.starbank.modelo.enumeraciones.EstadoUsuario.ACTIVO).count();
+        r.clientesInactivos = r.totalClientes - r.clientesActivos;
+        r.totalCuentas = cuentas.size();
+        r.cuentasActivas = (int) cuentas.stream().filter(c -> c.obtenerEstado() == com.starbank.modelo.enumeraciones.EstadoCuenta.ACTIVA).count();
+        r.cuentasBloqueadas = r.totalCuentas - r.cuentasActivas;
+        r.totalTransacciones = txs.size();
+        int from = Math.max(0, acts.size() - 8);
+        r.actividadReciente = new java.util.ArrayList<>();
+        for (RegistroActividad a : acts.subList(from, acts.size())) r.actividadReciente.add(aActividadRespuesta(a));
+        enviarJson(ex, 200, r);
+    }
+
+    private void adminListarClientes(HttpExchange ex, Sesion sesion) throws IOException {
+        enviarJson(ex, 200, config.obtenerClientes().listarClientes(sesion).stream().map(this::aUsuarioRespuesta).toList());
+    }
+
+    private void adminClientes(HttpExchange ex, Sesion sesion, String path, String m) throws IOException {
+        String resto = path.substring("/api/admin/clientes/".length());
+        String[] partes = resto.split("/");
+        String id = dec(partes[0]);
+        if (partes.length == 1 && "GET".equalsIgnoreCase(m)) {
+            enviarJson(ex, 200, aUsuarioRespuesta(config.obtenerClientes().consultar(sesion, id)));
+            return;
+        }
+        if (partes.length == 1 && "PUT".equalsIgnoreCase(m)) {
+            PerfilActualizacionSolicitud req = JsonUtil.desdeJson(ex.getRequestBody(), PerfilActualizacionSolicitud.class);
+            if (req == null) throw new ValidacionException("Solicitud inválida.");
+            Cliente actualizado = config.obtenerClientes().actualizarInformacion(sesion, id, req.nombre, req.correo, req.telefono);
+            enviarJson(ex, 200, aUsuarioRespuesta(actualizado));
+            return;
+        }
+        if (partes.length == 2 && "cuentas".equals(partes[1]) && "GET".equalsIgnoreCase(m)) {
+            enviarJson(ex, 200, config.obtenerCuentas().consultarPorCliente(sesion, id).stream().map(this::aCuentaRespuesta).toList());
+            return;
+        }
+        if (partes.length == 2 && "estado".equals(partes[1]) && ("PUT".equalsIgnoreCase(m) || "POST".equalsIgnoreCase(m))) {
+            CambioEstadoSolicitud req = JsonUtil.desdeJson(ex.getRequestBody(), CambioEstadoSolicitud.class);
+            if (req == null || req.estado == null) throw new ValidacionException("Estado inválido.");
+            config.obtenerClientes().cambiarEstado(sesion, id, com.starbank.modelo.enumeraciones.EstadoUsuario.valueOf(req.estado));
+            enviarJson(ex, 200, Map.of("mensaje", "Estado actualizado."));
+            return;
+        }
+        enviarError(ex, 404, "NO_ENCONTRADO", "Recurso no encontrado.");
+    }
+
+    private void adminListarCuentas(HttpExchange ex, Sesion sesion) throws IOException {
+        java.util.List<Cuenta> todas = new java.util.ArrayList<>();
+        for (Cliente c : config.obtenerClientes().listarClientes(sesion)) todas.addAll(config.obtenerCuentas().consultarPorCliente(sesion, c.obtenerIdentificacion()));
+        enviarJson(ex, 200, todas.stream().map(this::aCuentaRespuesta).toList());
+    }
+
+    private void adminCrearCuenta(HttpExchange ex, Sesion sesion) throws IOException {
+        AdminCuentaCreacionSolicitud req = JsonUtil.desdeJson(ex.getRequestBody(), AdminCuentaCreacionSolicitud.class);
+        if (req == null || req.identificacionCliente == null || req.tipo == null) throw new ValidacionException("Solicitud inválida.");
+        Cuenta cuenta = config.obtenerCuentas().crear(sesion, req.identificacionCliente, TipoCuenta.valueOf(req.tipo));
+        enviarJson(ex, 201, aCuentaRespuesta(cuenta));
+    }
+
+    private void adminCuentas(HttpExchange ex, Sesion sesion, String path, String m) throws IOException {
+        String resto = path.substring("/api/admin/cuentas/".length());
+        String[] partes = resto.split("/");
+        String numero = dec(partes[0]);
+        if (partes.length == 1 && "GET".equalsIgnoreCase(m)) {
+            enviarJson(ex, 200, aCuentaRespuesta(config.obtenerCuentas().consultar(sesion, numero)));
+            return;
+        }
+        if (partes.length == 2 && "bloquear".equals(partes[1]) && "POST".equalsIgnoreCase(m)) {
+            config.obtenerCuentas().bloquear(sesion, numero);
+            enviarJson(ex, 200, Map.of("mensaje", "Cuenta bloqueada."));
+            return;
+        }
+        if (partes.length == 2 && "desbloquear".equals(partes[1]) && "POST".equalsIgnoreCase(m)) {
+            config.obtenerCuentas().desbloquear(sesion, numero);
+            enviarJson(ex, 200, Map.of("mensaje", "Cuenta desbloqueada."));
+            return;
+        }
+        enviarError(ex, 404, "NO_ENCONTRADO", "Recurso no encontrado.");
+    }
+
+    private void adminTransacciones(HttpExchange ex, Sesion sesion) throws IOException {
+        enviarJson(ex, 200, config.obtenerTransacciones().listarTodas(sesion).stream().map(this::aTransaccionRespuesta).toList());
+    }
+
+    private void adminAuditoria(HttpExchange ex, Sesion sesion) throws IOException {
+        enviarJson(ex, 200, config.obtenerAuditoria().listar(sesion, config.obtenerAutorizacion()).stream().map(this::aActividadRespuesta).toList());
+    }
+
+    private RegistroActividadRespuesta aActividadRespuesta(RegistroActividad a) {
+        RegistroActividadRespuesta r = new RegistroActividadRespuesta();
+        r.identificador = a.obtenerIdentificador();
+        r.identificacionUsuario = a.obtenerIdentificacionUsuario();
+        r.tipoActividad = a.obtenerTipoActividad();
+        r.fechaHora = a.obtenerFechaHora() == null ? null : a.obtenerFechaHora().toString();
+        r.resultado = a.obtenerResultado();
+        r.descripcion = a.obtenerDescripcion();
+        r.recursoAfectado = a.obtenerRecursoAfectado();
+        return r;
+    }
+
     private void validarOp(OperacionMontoSolicitud req) {
         if (req == null || req.numeroCuenta == null || req.monto == null) throw new ValidacionException("Solicitud inválida.");
     }
@@ -291,9 +419,9 @@ public class StarBankServidor {
     }
 
     private void manejarError(HttpExchange ex, Exception e) throws IOException {
-        if (e instanceof AutenticacionException) { enviarError(ex, 401, "AUTENTICACION", e.getMessage()); return; }
         if (e instanceof SesionExpiradaException) { enviarError(ex, 401, "SESION_EXPIRADA", e.getMessage()); return; }
         if (e instanceof SesionInvalidaException) { enviarError(ex, 401, "SESION_INVALIDA", e.getMessage()); return; }
+        if (e instanceof AutenticacionException) { enviarError(ex, 401, "AUTENTICACION", e.getMessage()); return; }
         if (e instanceof AccesoDenegadoException) { enviarError(ex, 403, "ACCESO_DENEGADO", e.getMessage()); return; }
         if (e instanceof RegistroDuplicadoException) { enviarError(ex, 409, "CONFLICTO", e.getMessage()); return; }
         if (e instanceof RegistroNoEncontradoException) { enviarError(ex, 404, "NO_ENCONTRADO", e.getMessage()); return; }

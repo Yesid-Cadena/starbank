@@ -2,6 +2,8 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.gateway.GatewayAdmin;
+import com.starbank.controlador.gateway.GatewayAdminLocal;
 import com.starbank.vista.componentes.BotonMenu;
 import com.starbank.vista.estilos.Estilos;
 import javax.swing.*;
@@ -13,7 +15,6 @@ import java.util.Map;
 public class PanelPrincipalAdmin extends JPanel {
     private final CardLayout cards = new CardLayout();
     private final JPanel contenido = new JPanel(cards);
-    private final ConfiguracionServicios config;
     private final SesionControlador sesion;
     private final Runnable alCerrarSesion;
     private final Map<String, BotonMenu> botones = new LinkedHashMap<>();
@@ -21,15 +22,19 @@ public class PanelPrincipalAdmin extends JPanel {
     private final JLabel lblUsuario = new JLabel(" ");
 
     public PanelPrincipalAdmin(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
-        this.config = config; this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
+        this(new GatewayAdminLocal(config), sesion, alCerrarSesion);
+    }
+
+    public PanelPrincipalAdmin(GatewayAdmin admin, SesionControlador sesion, Runnable alCerrarSesion) {
+        this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
         setLayout(new BorderLayout());
         add(crearMenu(), BorderLayout.WEST);
-        registrar("resumen", new PanelAdminResumen(config, sesion, this::mostrar));
-        registrar("clientes", new PanelAdminClientes(config, sesion));
-        registrar("cuentas", new PanelAdminCuentas(config, sesion));
-        registrar("transacciones", new PanelAdminTransacciones(config, sesion));
+        registrar("resumen", new PanelAdminResumen(admin, sesion, this::mostrar));
+        registrar("clientes", new PanelAdminClientes(admin, sesion));
+        registrar("cuentas", new PanelAdminCuentas(admin, sesion));
+        registrar("transacciones", new PanelAdminTransacciones(admin, sesion));
         registrar("solicitudes", new PanelPendiente("Solicitudes"));
-        registrar("auditoria", new PanelAdminAuditoria(config, sesion));
+        registrar("auditoria", new PanelAdminAuditoria(admin, sesion));
         registrar("reportes", new PanelPendiente("Reportes"));
         add(contenido, BorderLayout.CENTER);
         seleccionar("resumen");
@@ -81,4 +86,12 @@ public class PanelPrincipalAdmin extends JPanel {
     private void seleccionar(String clave) { botones.forEach((k,b) -> b.setSeleccionado(k.equals(clave))); actualizarUsuario(); }
     private void actualizarUsuario() { try { lblUsuario.setText(sesion.usuarioActual().obtenerNombre()); } catch (Exception e) { lblUsuario.setText(" "); } }
     public void mostrarInicio() { mostrar("resumen"); }
+
+    private boolean manejarErrorSesion(Exception err) {
+        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
+            sesion.notificarSesionInvalida(err);
+            return true;
+        }
+        return false;
+    }
 }

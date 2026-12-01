@@ -33,12 +33,14 @@ public final class Main {
         boolean menu = argumentos.contains("--menu");
         boolean gui = argumentos.contains("--gui");
         boolean servidor = argumentos.contains("--servidor");
+        boolean httpDev = argumentos.contains("--http") || argumentos.contains("--inseguro-http");
         String apiRemota = leerArg(argumentos, "--api");
         boolean remoto = argumentos.contains("--remoto") || apiRemota != null;
-        int puerto = leerPuerto(argumentos, 8080);
+        int puertoDefecto = httpDev ? 8080 : 8443;
+        int puerto = leerPuerto(argumentos, puertoDefecto);
 
         if (servidor) {
-            iniciarServidor(postgres || !memoria, puerto, initDb);
+            iniciarServidor(postgres || !memoria, puerto, initDb, httpDev);
             return;
         }
 
@@ -47,7 +49,7 @@ public final class Main {
         if (gui) {
             Estilos.aplicarTema();
             if (remoto) {
-                String url = apiRemota != null ? apiRemota : "http://127.0.0.1:" + puerto;
+                String url = apiRemota != null ? apiRemota : (httpDev ? "http://127.0.0.1:" + puerto : "https://127.0.0.1:" + puerto);
                 javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(url).iniciar());
             } else if (postgres) {
                 javax.swing.SwingUtilities.invokeLater(() -> new VentanaPrincipal(() -> {
@@ -85,7 +87,7 @@ public final class Main {
         if (menu) ejecutarMenuSimple(config);
     }
 
-    private static void iniciarServidor(boolean postgres, int puerto, boolean initDb) {
+    private static void iniciarServidor(boolean postgres, int puerto, boolean initDb, boolean httpDev) {
         try {
             ConfiguracionServicios config;
             if (postgres) {
@@ -96,12 +98,18 @@ public final class Main {
                 config = new ConfiguracionMemoria();
             }
             javax.net.ssl.SSLContext ssl = crearSslContextDesdeEntorno();
+            if (!httpDev && ssl == null) {
+                throw new IllegalArgumentException("HTTPS es el modo habitual. Configure STARBANK_TLS_KEYSTORE, STARBANK_TLS_CLAVE y STARBANK_TLS_TIPO, o use --http solo para desarrollo local explícito.");
+            }
+            if (httpDev && ssl != null) {
+                System.out.println("Aviso: se solicitó --http pero hay TLS configurado; se usará HTTPS.");
+            }
             StarBankServidor servidor = new StarBankServidor(config, puerto, ssl);
             servidor.iniciar();
             String esquema = servidor.esHttps() ? "https" : "http";
             String nota = servidor.esHttps() ? "HTTPS habilitado con keystore configurado." : "HTTP loopback, configuración temporal de desarrollo (no cumple HTTPS productivo).";
             System.out.println("StarBank servidor iniciado en " + esquema + "://127.0.0.1:" + servidor.obtenerPuerto() + " (" + nota + ")");
-            System.out.println("Endpoints: GET /api/salud, POST /api/auth/login, GET /api/auth/yo, POST /api/auth/logout");
+            System.out.println("Endpoints base: /api/salud, /api/auth/*, /api/clientes/*, /api/cuentas, /api/transacciones, /api/admin/*");
             Runtime.getRuntime().addShutdownHook(new Thread(servidor::detener));
             Thread.currentThread().join();
         } catch (Exception e) {
