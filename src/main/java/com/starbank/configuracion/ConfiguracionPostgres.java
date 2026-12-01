@@ -40,6 +40,7 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
     private final ClienteServicio clientes;
     private final CuentaServicio cuentas;
     private final TransaccionServicio transacciones;
+    private final com.starbank.modelo.servicios.SolicitudServicio solicitudes;
 
     public ConfiguracionPostgres(ConexionPostgres conexion) {
         this(conexion, Clock.systemDefaultZone());
@@ -59,16 +60,20 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
         this.clientes = new ClienteServicio(usuarios, unidadTrabajo, autorizacion, auditoria, sesiones);
         this.cuentas = new CuentaServicio(repositorioCuentas, usuarios, unidadTrabajo, autorizacion, auditoria);
         this.transacciones = new TransaccionServicio(repositorioCuentas, repositorioTransacciones, cuentas, unidadTrabajo, autorizacion);
+        this.solicitudes = new com.starbank.modelo.servicios.SolicitudServicio(
+                new com.starbank.modelo.repositorios.jdbc.SolicitudRepositorioJdbc(unidadTrabajo),
+                unidadTrabajo, autorizacion, auditoria, reloj);
     }
 
     public void inicializarEsquema() {
         String sql = cargarRecurso("/sql/schema.sql");
         try (Connection con = conexion.abrir(); Statement st = con.createStatement()) {
-            con.setAutoCommit(true);
+            con.setAutoCommit(false);
             for (String sentencia : sql.split(";")) {
                 String s = sentencia.trim();
                 if (!s.isEmpty()) st.execute(s);
             }
+            con.commit();
         } catch (SQLException e) {
             throw new PersistenciaException("Error inicializando el esquema PostgreSQL.", e);
         }
@@ -109,4 +114,5 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
     @Override public ClienteServicio obtenerClientes() { return clientes; }
     @Override public CuentaServicio obtenerCuentas() { return cuentas; }
     @Override public TransaccionServicio obtenerTransacciones() { return transacciones; }
+    @Override public com.starbank.modelo.servicios.SolicitudServicio obtenerSolicitudes() { return solicitudes; }
 }

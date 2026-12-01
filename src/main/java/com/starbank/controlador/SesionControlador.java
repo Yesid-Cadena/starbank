@@ -78,4 +78,10 @@ public class SesionControlador {
 
     public synchronized Rol rolActual() { return usuarioActual().obtenerRol(); }
     public synchronized boolean haySesion() { return sesion != null; }
+
+    public synchronized boolean vigente(Sesion esperada) { return esperada != null && sesion == esperada; }
+
+    public synchronized void notificarSesionInvalida(Exception e, Sesion esperada) {
+        if (vigente(esperada)) notificarSesionInvalida(e);
+    }
 }

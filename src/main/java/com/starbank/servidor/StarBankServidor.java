@@ -50,6 +50,7 @@ public class StarBankServidor {
         server.createContext("/api/clientes/perfil", this::perfil);
         server.createContext("/api/cuentas", this::cuentas);
         server.createContext("/api/transacciones", this::transacciones);
+        server.createContext("/api/solicitudes", ex -> solicitudes(ex, false));
         server.createContext("/api/admin", this::admin);
     }
 
@@ -232,6 +233,9 @@ public class StarBankServidor {
             config.obtenerAutorizacion().exigirAdministrador(token);
             String path = ex.getRequestURI().getPath();
             String m = ex.getRequestMethod();
+            if (path.equals("/api/admin/solicitudes") || path.startsWith("/api/admin/solicitudes/")) {
+                solicitudes(ex, true); return;
+            }
             if (path.equals("/api/admin/resumen") && "GET".equalsIgnoreCase(m)) { adminResumen(ex, sesion); return; }
             if (path.equals("/api/admin/clientes") && "GET".equalsIgnoreCase(m)) { adminListarClientes(ex, sesion); return; }
             if (path.startsWith("/api/admin/clientes/")) { adminClientes(ex, sesion, path, m); return; }
@@ -262,6 +266,53 @@ public class StarBankServidor {
         r.actividadReciente = new java.util.ArrayList<>();
         for (RegistroActividad a : acts.subList(from, acts.size())) r.actividadReciente.add(aActividadRespuesta(a));
         enviarJson(ex, 200, r);
+    }
+
+    private void solicitudes(HttpExchange ex, boolean admin) throws IOException {
+        try {
+            String token = token(ex);
+            if (admin) config.obtenerAutorizacion().exigirAdministrador(token);
+            else config.obtenerAutorizacion().exigirCliente(token);
+            String raiz = admin ? "/api/admin/solicitudes" : "/api/solicitudes";
+            String path = ex.getRequestURI().getPath();
+            String metodo = ex.getRequestMethod();
+            var gateway = new com.starbank.controlador.gateway.GatewaySolicitudLocal(config);
+            if (path.equals(raiz)) {
+                if (admin && metodo.equals("GET")) { enviarJson(ex, 200, gateway.listar(token)); return; }
+                if (!admin && metodo.equals("POST")) {
+                    var req = JsonUtil.desdeJson(ex.getRequestBody(), SolicitudCreacion.class);
+                    if (req == null) throw new ValidacionException("Complete el tipo y la descripción.");
+                    enviarJson(ex, 201, gateway.crear(token, req.tipo(), req.descripcion())); return;
+                }
+                enviarError(ex, 405, "METODO_NO_PERMITIDO", "Método no permitido."); return;
+            }
+            if (!path.startsWith(raiz + "/")) { enviarError(ex, 404, "NO_ENCONTRADO", "Recurso no encontrado."); return; }
+            String[] partes = path.substring(raiz.length() + 1).split("/", -1);
+            if (!admin && partes.length == 1 && partes[0].equals("mias") && metodo.equals("GET")) {
+                enviarJson(ex, 200, gateway.propias(token)); return;
+            }
+            if (partes.length == 1 && !partes[0].isBlank()) {
+                if (!metodo.equals("GET")) { enviarError(ex, 405, "METODO_NO_PERMITIDO", "Método no permitido."); return; }
+                enviarJson(ex, 200, admin ? gateway.consultar(token, partes[0]) : gateway.propia(token, partes[0])); return;
+            }
+            if (admin && partes.length == 2 && (partes[1].equals("respuesta") || partes[1].equals("estado"))) {
+                if (!(partes[1].equals("respuesta") ? metodo.equals("POST") : metodo.equals("PUT"))) {
+                    enviarError(ex, 405, "METODO_NO_PERMITIDO", "Método no permitido."); return;
+                }
+                var req = JsonUtil.desdeJson(ex.getRequestBody(), SolicitudAtencion.class);
+                if (req == null || req.version() == null || req.version() < 0)
+                    throw new ValidacionException("La versión de la solicitud es obligatoria.");
+                if (partes[1].equals("respuesta")) {
+                    enviarJson(ex, 200, gateway.responder(token, partes[0], req.respuesta(), req.version()));
+                } else {
+                    if (req.estado() == null) throw new ValidacionException("El estado es obligatorio.");
+                    enviarJson(ex, 200, gateway.cambiarEstado(token, partes[0],
+                            com.starbank.modelo.enumeraciones.EstadoSolicitud.valueOf(req.estado()), req.version()));
+                }
+                return;
+            }
+            enviarError(ex, 404, "NO_ENCONTRADO", "Recurso no encontrado.");
+        } catch (Exception e) { manejarError(ex, e); }
     }
 
     private void adminListarClientes(HttpExchange ex, Sesion sesion) throws IOException {
@@ -428,12 +479,16 @@ public class StarBankServidor {
         if (e instanceof OperacionRechazadaException) { enviarError(ex, 422, "OPERACION_RECHAZADA", e.getMessage()); return; }
         if (e instanceof ValidacionException) { enviarError(ex, 400, "VALIDACION", e.getMessage()); return; }
         if (e instanceof IllegalArgumentException) { enviarError(ex, 400, "VALIDACION", "Solicitud inválida."); return; }
+        if (e instanceof com.google.gson.JsonParseException || e instanceof java.time.format.DateTimeParseException) {
+            enviarError(ex, 400, "VALIDACION", "Formato de solicitud inválido."); return;
+        }
         enviarError(ex, 500, "ERROR_INTERNO", "Error interno del servidor.");
     }
 
     private void enviarJson(HttpExchange ex, int status, Object body) throws IOException {
         byte[] bytes = JsonUtil.aJson(body).getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
         ex.sendResponseHeaders(status, bytes.length);
         try (OutputStream os = ex.getResponseBody()) { os.write(bytes); }
         ex.close();

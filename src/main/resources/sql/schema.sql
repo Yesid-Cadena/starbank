@@ -54,3 +54,29 @@ CREATE TABLE IF NOT EXISTS registros_actividad (
 
 CREATE INDEX IF NOT EXISTS idx_registros_usuario ON registros_actividad(identificacion_usuario);
 CREATE INDEX IF NOT EXISTS idx_registros_fecha ON registros_actividad(fecha_hora);
+
+CREATE TABLE IF NOT EXISTS solicitudes (
+    identificador VARCHAR(36) PRIMARY KEY,
+    identificacion_cliente VARCHAR(50) NOT NULL REFERENCES usuarios(identificacion),
+    tipo VARCHAR(80) NOT NULL CHECK (length(trim(tipo)) > 0),
+    descripcion VARCHAR(4000) NOT NULL CHECK (length(trim(descripcion)) > 0),
+    fecha TIMESTAMP NOT NULL,
+    estado VARCHAR(20) NOT NULL CHECK (estado IN ('REGISTRADA','EN_ATENCION','RESUELTA')),
+    administrador_asignado VARCHAR(50) REFERENCES usuarios(identificacion),
+    version INTEGER NOT NULL CHECK (version >= 0),
+    CHECK ((estado = 'REGISTRADA' AND administrador_asignado IS NULL) OR
+           (estado <> 'REGISTRADA' AND administrador_asignado IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_solicitudes_cliente ON solicitudes(identificacion_cliente);
+CREATE INDEX IF NOT EXISTS idx_solicitudes_estado ON solicitudes(estado);
+
+CREATE TABLE IF NOT EXISTS solicitudes_historial (
+    solicitud_id VARCHAR(36) NOT NULL REFERENCES solicitudes(identificador),
+    version INTEGER NOT NULL CHECK (version >= 0),
+    fecha TIMESTAMP NOT NULL,
+    actor VARCHAR(50) NOT NULL REFERENCES usuarios(identificacion),
+    estado VARCHAR(20) NOT NULL CHECK (estado IN ('REGISTRADA','EN_ATENCION','RESUELTA')),
+    respuesta VARCHAR(4000) NOT NULL,
+    PRIMARY KEY (solicitud_id, version)
+);

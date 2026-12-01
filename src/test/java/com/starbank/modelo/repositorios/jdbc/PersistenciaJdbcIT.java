@@ -23,19 +23,15 @@ class PersistenciaJdbcIT {
     static ConexionPostgres conexion;
     static ConfiguracionPostgres config;
     static boolean disponible;
-    static String motivoOmision = "Prueba JDBC omitida: configure STARBANK_DB_TEST_URL/USER/PASSWORD (URL debe contener 'test').";
+    static String motivoOmision = "Prueba JDBC omitida: configure STARBANK_DB_TEST_URL/USER/PASSWORD para localhost:5432/starbank_test.";
 
     @BeforeAll
     static void preparar() {
         String url = System.getenv("STARBANK_DB_TEST_URL");
         String user = System.getenv("STARBANK_DB_TEST_USER");
         String pass = System.getenv("STARBANK_DB_TEST_PASSWORD");
-        if (url == null || url.isBlank()) {
-            url = System.getenv("STARBANK_DB_URL");
-            user = System.getenv("STARBANK_DB_USER");
-            pass = System.getenv("STARBANK_DB_PASSWORD");
-        }
-        if (url == null || !url.toLowerCase().contains("test") || user == null || user.isBlank() || pass == null) {
+        if (url == null || !url.matches("jdbc:postgresql://(?:localhost|127\\.0\\.0\\.1):5432/starbank_test(?:\\?.*)?")
+                || user == null || user.isBlank() || pass == null) {
             disponible = false;
             return;
         }
@@ -45,10 +41,7 @@ class PersistenciaJdbcIT {
             config.verificarConexion();
             config.inicializarEsquema();
             disponible = true;
-        } catch (Exception e) {
-            disponible = false;
-            motivoOmision = "Prueba JDBC omitida: " + e.getMessage();
-        }
+        } catch (Exception e) { throw new IllegalStateException("No se pudo preparar starbank_test.", e); }
     }
 
     @BeforeEach
@@ -56,6 +49,8 @@ class PersistenciaJdbcIT {
         assumeTrue(disponible, motivoOmision);
         try (Connection con = conexion.abrir(); Statement st = con.createStatement()) {
             st.execute("DELETE FROM registros_actividad");
+            st.execute("DELETE FROM solicitudes_historial");
+            st.execute("DELETE FROM solicitudes");
             st.execute("DELETE FROM transacciones");
             st.execute("DELETE FROM cuentas");
             st.execute("DELETE FROM usuarios");

@@ -52,6 +52,14 @@ public final class Validaciones {
         return correo;
     }
 
+    public static String textoLimitado(String valor, String atributo, int maximo) {
+        String texto = texto(valor, atributo);
+        if (texto.length() > maximo || texto.indexOf('\0') >= 0) {
+            throw new ValidacionException(atributo + " debe tener como máximo " + maximo + " caracteres válidos.");
+        }
+        return texto;
+    }
+
     public static String telefono(String valor) {
         String telefono = texto(valor, "El teléfono");
         if (!telefono.matches("\\+?[0-9 ()-]+")

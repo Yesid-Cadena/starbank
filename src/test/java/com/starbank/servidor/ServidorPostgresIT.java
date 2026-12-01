@@ -27,7 +27,8 @@ class ServidorPostgresIT {
         String url = System.getenv("STARBANK_DB_TEST_URL");
         String user = System.getenv("STARBANK_DB_TEST_USER");
         String pass = System.getenv("STARBANK_DB_TEST_PASSWORD");
-        assumeTrue(url != null && url.contains("test") && user != null && pass != null, "Variables STARBANK_DB_TEST_* no configuradas");
+        assumeTrue(url != null && url.matches("jdbc:postgresql://(?:localhost|127\\.0\\.0\\.1):5432/starbank_test(?:\\?.*)?")
+                && user != null && pass != null, "Configure STARBANK_DB_TEST_* para starbank_test local.");
         config = new ConfiguracionPostgres(new ConexionPostgres(url, user, pass));
         config.inicializarEsquema();
         config.verificarConexion();

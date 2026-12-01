@@ -4,6 +4,8 @@ import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
 import com.starbank.controlador.gateway.GatewayAdmin;
 import com.starbank.controlador.gateway.GatewayAdminLocal;
+import com.starbank.controlador.gateway.GatewaySolicitud;
+import com.starbank.controlador.gateway.GatewaySolicitudLocal;
 import com.starbank.vista.componentes.BotonMenu;
 import com.starbank.vista.estilos.Estilos;
 import javax.swing.*;
@@ -22,10 +24,10 @@ public class PanelPrincipalAdmin extends JPanel {
     private final JLabel lblUsuario = new JLabel(" ");
 
     public PanelPrincipalAdmin(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
-        this(new GatewayAdminLocal(config), sesion, alCerrarSesion);
+        this(new GatewayAdminLocal(config), new GatewaySolicitudLocal(config), sesion, alCerrarSesion);
     }
 
-    public PanelPrincipalAdmin(GatewayAdmin admin, SesionControlador sesion, Runnable alCerrarSesion) {
+    public PanelPrincipalAdmin(GatewayAdmin admin, GatewaySolicitud solicitudes, SesionControlador sesion, Runnable alCerrarSesion) {
         this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
         setLayout(new BorderLayout());
         add(crearMenu(), BorderLayout.WEST);
@@ -33,7 +35,7 @@ public class PanelPrincipalAdmin extends JPanel {
         registrar("clientes", new PanelAdminClientes(admin, sesion));
         registrar("cuentas", new PanelAdminCuentas(admin, sesion));
         registrar("transacciones", new PanelAdminTransacciones(admin, sesion));
-        registrar("solicitudes", new PanelPendiente("Solicitudes"));
+        registrar("solicitudes", new PanelSolicitudes(solicitudes, sesion, true));
         registrar("auditoria", new PanelAdminAuditoria(admin, sesion));
         registrar("reportes", new PanelPendiente("Reportes"));
         add(contenido, BorderLayout.CENTER);

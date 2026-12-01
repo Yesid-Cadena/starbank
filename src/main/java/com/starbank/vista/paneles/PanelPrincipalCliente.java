@@ -30,12 +30,12 @@ public class PanelPrincipalCliente extends JPanel {
     public PanelPrincipalCliente(ConfiguracionServicios config, SesionControlador sesion, Runnable alCerrarSesion) {
         this(sesion, alCerrarSesion,
                 new GatewayClienteLocal(config), new GatewayCuentaLocal(config),
-                new GatewayTransaccionLocal(config), new GatewayAutenticacionLocal(config));
+                new GatewayTransaccionLocal(config), new GatewayAutenticacionLocal(config), new GatewaySolicitudLocal(config));
     }
 
     public PanelPrincipalCliente(SesionControlador sesion, Runnable alCerrarSesion,
                                  GatewayCliente gatewayCliente, GatewayCuenta gatewayCuenta,
-                                 GatewayTransaccion gatewayTransaccion, GatewayAutenticacion gatewayAuth) {
+                                 GatewayTransaccion gatewayTransaccion, GatewayAutenticacion gatewayAuth, GatewaySolicitud solicitudes) {
         this.sesion = sesion; this.alCerrarSesion = alCerrarSesion;
         setLayout(new BorderLayout());
         construirSidebar();
@@ -50,7 +50,7 @@ public class PanelPrincipalCliente extends JPanel {
         registrar("transferir", new PanelTransferenciaCliente(gatewayCuenta, gatewayTransaccion, sesion));
         registrar("movimientos", new PanelMovimientosCliente(gatewayCuenta, gatewayTransaccion, sesion));
         registrar("perfil", new PanelPerfilCliente(gatewayCliente, gatewayAuth, sesion));
-        registrar("atencion", new PanelPendiente("Atención al cliente"));
+        registrar("atencion", new PanelSolicitudes(solicitudes, sesion, false));
         seleccionar("inicio");
         addComponentListener(new ComponentAdapter() { @Override public void componentResized(ComponentEvent e) { actualizarResponsive(); } });
     }

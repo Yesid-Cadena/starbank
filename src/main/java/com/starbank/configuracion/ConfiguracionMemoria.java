@@ -32,6 +32,7 @@ public final class ConfiguracionMemoria implements ConfiguracionServicios {
     private final ClienteServicio clientes;
     private final CuentaServicio cuentas;
     private final TransaccionServicio transacciones;
+    private final com.starbank.modelo.servicios.SolicitudServicio solicitudes;
 
     public ConfiguracionMemoria() {
         this(Clock.systemDefaultZone());
@@ -51,6 +52,9 @@ public final class ConfiguracionMemoria implements ConfiguracionServicios {
         clientes = new ClienteServicio(usuarios, almacen, autorizacion, auditoria, sesiones);
         cuentas = new CuentaServicio(repositorioCuentas, usuarios, almacen, autorizacion, auditoria);
         transacciones = new TransaccionServicio(repositorioCuentas, repositorioTransacciones, cuentas, almacen, autorizacion);
+        solicitudes = new com.starbank.modelo.servicios.SolicitudServicio(
+                new com.starbank.modelo.repositorios.memoria.SolicitudRepositorioMemoria(almacen),
+                almacen, autorizacion, auditoria, reloj);
     }
 
     public Administrador crearAdministrador(String identificacion, String nombre, String correo, String telefono, char[] clave) {
@@ -75,4 +79,5 @@ public final class ConfiguracionMemoria implements ConfiguracionServicios {
     public ClienteServicio obtenerClientes() { return clientes; }
     public CuentaServicio obtenerCuentas() { return cuentas; }
     public TransaccionServicio obtenerTransacciones() { return transacciones; }
+    public com.starbank.modelo.servicios.SolicitudServicio obtenerSolicitudes() { return solicitudes; }
 }
