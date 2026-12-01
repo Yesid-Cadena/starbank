@@ -74,12 +74,12 @@ public class PanelPrincipalCliente extends JPanel {
         salir.setFocusPainted(false); salir.setContentAreaFilled(false); salir.setBorderPainted(false);
         salir.setForeground(new Color(0xFCA5A5)); salir.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD));
         salir.setHorizontalAlignment(SwingConstants.LEFT); salir.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        salir.addActionListener(e -> { sesion.cerrar(); alCerrarSesion.run(); });
+        salir.addActionListener(e -> alCerrarSesion.run());
         bottom.add(salir);
         sidebar.add(top, BorderLayout.NORTH); sidebar.add(bottom, BorderLayout.SOUTH);
         menuPopup.addSeparator();
         JMenuItem salirMi = new JMenuItem("Cerrar sesión");
-        salirMi.addActionListener(e -> { sesion.cerrar(); alCerrarSesion.run(); });
+        salirMi.addActionListener(e -> alCerrarSesion.run());
         menuPopup.add(salirMi);
     }
 

@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cuenta;
 import com.starbank.modelo.entidades.Transaccion;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.Refrescable {
+    private record Datos(String nombre, List<Cuenta> cuentas, BigDecimal total, long activas, List<Transaccion> movimientos) {}
     private final GatewayCuenta gatewayCuenta; private final GatewayTransaccion gatewayTransaccion;
     private final SesionControlador sesion;
     private final Consumer<String> navegar;
@@ -23,6 +25,7 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
     private final JPanel cuerpo = new JPanel();
     private boolean saldoVisible = true;
     private int cuentaSeleccionada = 0;
+    private boolean ocupada;
 
     public PanelInicioCliente(ConfiguracionServicios config, SesionControlador sesion, Consumer<String> navegar) { this(new GatewayCuentaLocal(config), new GatewayTransaccionLocal(config), sesion, navegar); }
     public PanelInicioCliente(GatewayCuenta gatewayCuenta, GatewayTransaccion gatewayTransaccion, SesionControlador sesion, Consumer<String> navegar) {
@@ -36,62 +39,65 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
     }
 
     @Override public void refrescar() {
-        cuerpo.removeAll();
-        try {
-            var s = sesion.getSesion();
+        if (ocupada) return;
+        ocupada = true;
+        cuerpo.removeAll(); cuerpo.add(new EstadoVacio("Cargando", "Consultando tu información...")); cuerpo.revalidate(); cuerpo.repaint();
+        final int seleccion = cuentaSeleccionada;
+        TareaSesion.ejecutar(sesion, s -> {
             var cliente = sesion.usuarioActual();
-            encabezado.setUsuario(cliente.obtenerNombre());
             List<Cuenta> cuentas = gatewayCuenta.consultarPorCliente(s);
             BigDecimal total = cuentas.stream().filter(c -> c.obtenerEstado().name().equals("ACTIVA")).map(Cuenta::consultarSaldo).reduce(BigDecimal.ZERO, BigDecimal::add);
             long activas = cuentas.stream().filter(c -> c.obtenerEstado().name().equals("ACTIVA")).count();
+            int idx = cuentas.isEmpty() ? 0 : Math.min(seleccion, cuentas.size() - 1);
+            List<Transaccion> movs = cuentas.isEmpty() ? List.of() : gatewayTransaccion.historialCuenta(s, cuentas.get(idx).obtenerNumeroCuenta(), null, null, null);
+            return new Datos(cliente.obtenerNombre(), cuentas, total, activas, movs);
+        }, datos -> { cuentaSeleccionada = datos.cuentas().isEmpty() ? 0 : Math.min(cuentaSeleccionada, datos.cuentas().size() - 1); render(datos); },
+           err -> { cuerpo.removeAll(); mostrarError(err); cuerpo.revalidate(); cuerpo.repaint(); },
+           () -> ocupada = false);
+    }
 
-            JLabel saludo = new JLabel("Hola, " + cliente.obtenerNombre());
-            saludo.setFont(new Font("SansSerif", Font.BOLD, 28)); saludo.setForeground(Estilos.TEXTO); saludo.setAlignmentX(Component.LEFT_ALIGNMENT);
-            cuerpo.add(saludo); cuerpo.add(Box.createVerticalStrut(18));
-
-            JPanel stats = new JPanel(new GridLayout(1,2,16,16)); stats.setOpaque(false); stats.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110)); stats.setAlignmentX(Component.LEFT_ALIGNMENT);
-            stats.add(tarjetaStat("Saldo total disponible", UtilFormato.moneda(total)));
-            stats.add(tarjetaStat("Cuentas activas", String.valueOf(activas)));
-            cuerpo.add(stats); cuerpo.add(Box.createVerticalStrut(18));
-
-            if (cuentas.isEmpty()) {
-                JPanel vacio = new JPanel(); vacio.setOpaque(false); vacio.setLayout(new BoxLayout(vacio, BoxLayout.Y_AXIS)); vacio.setAlignmentX(Component.LEFT_ALIGNMENT);
-                vacio.add(new EstadoVacio("Bienvenido a StarBank", "Aún no tienes cuentas bancarias habilitadas. Abre tu primera cuenta para comenzar."));
-                BotonPrimario abrir = new BotonPrimario("+ Abrir mi primera cuenta"); abrir.setAlignmentX(Component.CENTER_ALIGNMENT); abrir.addActionListener(e -> navegar.accept("cuentas"));
-                JPanel wrapBtn = new JPanel(new FlowLayout(FlowLayout.CENTER)); wrapBtn.setOpaque(false); wrapBtn.add(abrir); wrapBtn.setAlignmentX(Component.LEFT_ALIGNMENT); wrapBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
-                vacio.add(Box.createVerticalStrut(8)); vacio.add(wrapBtn);
-                cuerpo.add(vacio);
-            } else {
-                if (cuentaSeleccionada >= cuentas.size()) cuentaSeleccionada = 0;
-                if (cuentas.size() > 1) {
-                    JPanel sel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); sel.setOpaque(false); sel.setAlignmentX(Component.LEFT_ALIGNMENT);
-                    sel.add(new JLabel("Cuenta:"));
-                    JComboBox<String> cb = new JComboBox<>();
-                    for (Cuenta c : cuentas) cb.addItem(c.obtenerTipoCuenta() + " - " + UtilFormato.cuentaOculta(c.obtenerNumeroCuenta()));
-                    cb.setSelectedIndex(cuentaSeleccionada);
-                    cb.addActionListener(e -> { cuentaSeleccionada = cb.getSelectedIndex(); refrescar(); });
-                    sel.add(cb);
-                    cuerpo.add(sel); cuerpo.add(Box.createVerticalStrut(12));
-                }
-                Cuenta cuenta = cuentas.get(cuentaSeleccionada);
-                cuerpo.add(tarjetaCuenta(cuenta));
-                cuerpo.add(Box.createVerticalStrut(18));
-
-                JPanel acciones = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0)); acciones.setOpaque(false); acciones.setAlignmentX(Component.LEFT_ALIGNMENT);
-                acciones.add(accion("Depositar", () -> navegar.accept("depositar")));
-                acciones.add(accion("Retirar", () -> navegar.accept("retirar")));
-                acciones.add(accion("Transferir", () -> navegar.accept("transferir")));
-                cuerpo.add(acciones); cuerpo.add(Box.createVerticalStrut(20));
-
-                JLabel ult = new JLabel("Últimos movimientos"); ult.setFont(Estilos.FUENTE_SUBTITULO); ult.setForeground(Estilos.TEXTO); ult.setAlignmentX(Component.LEFT_ALIGNMENT);
-                cuerpo.add(ult); cuerpo.add(Box.createVerticalStrut(10));
-                List<Transaccion> movs = gatewayTransaccion.historialCuenta(s, cuenta.obtenerNumeroCuenta(), null, null, null);
-                int from = Math.max(0, movs.size() - 5);
-                for (Transaccion t : movs.subList(from, movs.size())) cuerpo.add(filaMovimiento(t, cuenta.obtenerNumeroCuenta()));
-                if (movs.isEmpty()) { JLabel n = new JLabel("No hay movimientos registrados."); n.setForeground(Estilos.TEXTO_SECUNDARIO); n.setAlignmentX(Component.LEFT_ALIGNMENT); cuerpo.add(n); }
-                BotonEnlace ver = new BotonEnlace("Ver historial completo"); ver.setAlignmentX(Component.LEFT_ALIGNMENT); ver.addActionListener(e -> navegar.accept("movimientos")); cuerpo.add(Box.createVerticalStrut(8)); cuerpo.add(ver);
+    private void render(Datos d) {
+        cuerpo.removeAll();
+        encabezado.setUsuario(d.nombre());
+        JLabel saludo = new JLabel("Hola, " + d.nombre());
+        saludo.setFont(new Font("SansSerif", Font.BOLD, 28)); saludo.setForeground(Estilos.TEXTO); saludo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        cuerpo.add(saludo); cuerpo.add(Box.createVerticalStrut(18));
+        JPanel stats = new JPanel(new GridLayout(1,2,16,16)); stats.setOpaque(false); stats.setMaximumSize(new Dimension(Integer.MAX_VALUE, 110)); stats.setAlignmentX(Component.LEFT_ALIGNMENT);
+        stats.add(tarjetaStat("Saldo total disponible", UtilFormato.moneda(d.total())));
+        stats.add(tarjetaStat("Cuentas activas", String.valueOf(d.activas())));
+        cuerpo.add(stats); cuerpo.add(Box.createVerticalStrut(18));
+        if (d.cuentas().isEmpty()) {
+            JPanel vacio = new JPanel(); vacio.setOpaque(false); vacio.setLayout(new BoxLayout(vacio, BoxLayout.Y_AXIS)); vacio.setAlignmentX(Component.LEFT_ALIGNMENT);
+            vacio.add(new EstadoVacio("Bienvenido a StarBank", "Aún no tienes cuentas bancarias habilitadas. Abre tu primera cuenta para comenzar."));
+            BotonPrimario abrir = new BotonPrimario("+ Abrir mi primera cuenta"); abrir.setAlignmentX(Component.CENTER_ALIGNMENT); abrir.addActionListener(e -> navegar.accept("cuentas"));
+            JPanel wrapBtn = new JPanel(new FlowLayout(FlowLayout.CENTER)); wrapBtn.setOpaque(false); wrapBtn.add(abrir); wrapBtn.setAlignmentX(Component.LEFT_ALIGNMENT); wrapBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
+            vacio.add(Box.createVerticalStrut(8)); vacio.add(wrapBtn);
+            cuerpo.add(vacio);
+        } else {
+            if (cuentaSeleccionada >= d.cuentas().size()) cuentaSeleccionada = 0;
+            if (d.cuentas().size() > 1) {
+                JPanel sel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0)); sel.setOpaque(false); sel.setAlignmentX(Component.LEFT_ALIGNMENT);
+                sel.add(new JLabel("Cuenta:"));
+                JComboBox<String> cb = new JComboBox<>();
+                for (Cuenta c : d.cuentas()) cb.addItem(c.obtenerTipoCuenta() + " - " + UtilFormato.cuentaOculta(c.obtenerNumeroCuenta()));
+                cb.setSelectedIndex(cuentaSeleccionada);
+                cb.addActionListener(e -> { cuentaSeleccionada = cb.getSelectedIndex(); refrescar(); });
+                sel.add(cb); cuerpo.add(sel); cuerpo.add(Box.createVerticalStrut(12));
             }
-        } catch (Exception ex) { mostrarError(ex); }
+            Cuenta cuenta = d.cuentas().get(cuentaSeleccionada);
+            cuerpo.add(tarjetaCuenta(cuenta)); cuerpo.add(Box.createVerticalStrut(18));
+            JPanel acciones = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0)); acciones.setOpaque(false); acciones.setAlignmentX(Component.LEFT_ALIGNMENT);
+            acciones.add(accion("Depositar", () -> navegar.accept("depositar")));
+            acciones.add(accion("Retirar", () -> navegar.accept("retirar")));
+            acciones.add(accion("Transferir", () -> navegar.accept("transferir")));
+            cuerpo.add(acciones); cuerpo.add(Box.createVerticalStrut(20));
+            JLabel ult = new JLabel("Últimos movimientos"); ult.setFont(Estilos.FUENTE_SUBTITULO); ult.setForeground(Estilos.TEXTO); ult.setAlignmentX(Component.LEFT_ALIGNMENT);
+            cuerpo.add(ult); cuerpo.add(Box.createVerticalStrut(10));
+            int from = Math.max(0, d.movimientos().size() - 5);
+            for (Transaccion t : d.movimientos().subList(from, d.movimientos().size())) cuerpo.add(filaMovimiento(t, cuenta.obtenerNumeroCuenta()));
+            if (d.movimientos().isEmpty()) { JLabel n = new JLabel("No hay movimientos registrados."); n.setForeground(Estilos.TEXTO_SECUNDARIO); n.setAlignmentX(Component.LEFT_ALIGNMENT); cuerpo.add(n); }
+            BotonEnlace ver = new BotonEnlace("Ver historial completo"); ver.setAlignmentX(Component.LEFT_ALIGNMENT); ver.addActionListener(e -> navegar.accept("movimientos")); cuerpo.add(Box.createVerticalStrut(8)); cuerpo.add(ver);
+        }
         cuerpo.revalidate(); cuerpo.repaint();
     }
 
@@ -123,7 +129,6 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
     }
 
     private JButton accion(String texto, Runnable r) { BotonPrimario b = new BotonPrimario(texto); b.setPreferredSize(new Dimension(150,44)); b.addActionListener(e -> r.run()); return b; }
-
     private JPanel filaMovimiento(Transaccion t, String cuenta) {
         JPanel p = tarjetaBlanca(); p.setLayout(new BorderLayout()); p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 62)); p.setAlignmentX(Component.LEFT_ALIGNMENT);
         boolean ingreso = cuenta.equals(t.obtenerCuentaDestino());
@@ -135,20 +140,6 @@ public class PanelInicioCliente extends JPanel implements PanelPrincipalCliente.
         der.setForeground(color); der.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD));
         p.add(izq, BorderLayout.WEST); p.add(der, BorderLayout.EAST); return p;
     }
-
     private JPanel tarjetaBlanca() { JPanel p = new JPanel(); p.setBackground(Color.WHITE); p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Estilos.BORDE), new EmptyBorder(14,16,14,16))); return p; }
-    private void mostrarError(Exception ex) {
-        if (ex instanceof com.starbank.excepciones.SesionExpiradaException || ex instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(ex); return;
-        }
-        cuerpo.add(new EstadoVacio("No se pudo cargar la información", ex.getMessage() == null ? "Error inesperado." : ex.getMessage()));
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
-    }
+    private void mostrarError(Exception ex) { cuerpo.add(new EstadoVacio("No se pudo cargar la información", ex.getMessage() == null ? "Error inesperado." : ex.getMessage())); }
 }

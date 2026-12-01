@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.GatewayAdmin;
 import com.starbank.controlador.gateway.GatewayAdminLocal;
 import com.starbank.modelo.entidades.Cliente;
@@ -24,7 +25,9 @@ public class PanelAdminClientes extends JPanel implements PanelPrincipalCliente.
     private final JTextField txtBuscar = new JTextField(18);
     private final JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Todos","ACTIVO","INACTIVO","BLOQUEADO"});
     private final JLabel msg = new JLabel(" ");
+    private final JProgressBar progreso = new JProgressBar();
     private List<Cliente> todos = List.of();
+    private boolean ocupada;
 
     public PanelAdminClientes(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayAdminLocal(config), sesion); }
     public PanelAdminClientes(GatewayAdmin admin, SesionControlador sesion) {
@@ -38,17 +41,19 @@ public class PanelAdminClientes extends JPanel implements PanelPrincipalCliente.
         BotonSecundario editar = new BotonSecundario("Editar"); editar.addActionListener(e -> editarCliente());
         BotonSecundario activar = new BotonSecundario("Activar"); activar.addActionListener(e -> cambiarEstado(EstadoUsuario.ACTIVO));
         JButton bloquear = new JButton("Bloquear"); bloquear.addActionListener(e -> cambiarEstado(EstadoUsuario.BLOQUEADO));
-        top.add(filtrar); top.add(ver); top.add(editar); top.add(activar); top.add(bloquear);
+        progreso.setIndeterminate(true); progreso.setVisible(false); progreso.setPreferredSize(new Dimension(90,8));
+        top.add(filtrar); top.add(ver); top.add(editar); top.add(activar); top.add(bloquear); top.add(progreso);
         JPanel centro = new JPanel(new BorderLayout()); centro.setOpaque(false); centro.setBorder(new EmptyBorder(12,24,24,24));
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); centro.add(msg, BorderLayout.NORTH); centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
         add(top, BorderLayout.BEFORE_FIRST_LINE); add(centro, BorderLayout.CENTER);
     }
 
     @Override public void refrescar() {
-        msg.setText("Cargando...");
-        new SwingWorker<List<Cliente>, Void>() { Exception err; @Override protected List<Cliente> doInBackground(){ try { return admin.listarClientes(sesion.getSesion()); } catch(Exception ex){ err=ex; return List.of(); } }
-            @Override protected void done(){ try { encabezado.setUsuario(sesion.usuarioActual().obtenerNombre()); } catch(Exception ignored){} if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); return; } try{ todos=get(); aplicarFiltro(); }catch(Exception e){ msg.setForeground(Estilos.ERROR); msg.setText(e.getMessage()); } }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true); msg.setText("Cargando...");
+        TareaSesion.ejecutar(sesion, s -> new Object[]{sesion.usuarioActual().obtenerNombre(), admin.listarClientes(s)},
+                datos -> { encabezado.setUsuario((String) datos[0]); @SuppressWarnings("unchecked") List<Cliente> lista=(List<Cliente>)datos[1]; todos=lista; aplicarFiltro(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void aplicarFiltro() {
@@ -68,43 +73,37 @@ public class PanelAdminClientes extends JPanel implements PanelPrincipalCliente.
 
     private void verDetalle() {
         String id = idSeleccionado(); if (id == null) { msg.setForeground(Estilos.ADVERTENCIA); msg.setText("Selecciona un cliente."); return; }
-        new SwingWorker<String, Void>() { Exception err; @Override protected String doInBackground(){ try { var s = sesion.getSesion(); Cliente c = admin.consultarCliente(s,id); List<Cuenta> cuentas = admin.cuentasDeCliente(s,id); StringBuilder sb = new StringBuilder(); sb.append("Nombre: ").append(c.obtenerNombre()).append("\nIdentificación: ").append(c.obtenerIdentificacion()).append("\nCorreo: ").append(c.obtenerCorreo()).append("\nTeléfono: ").append(c.obtenerTelefono()).append("\nEstado: ").append(c.obtenerEstado()).append("\n\nCuentas:\n"); for(Cuenta cu:cuentas) sb.append("- ").append(cu.obtenerNumeroCuenta()).append(" | ").append(cu.obtenerTipoCuenta()).append(" | ").append(cu.obtenerEstado()).append(" | ").append(UtilFormato.moneda(cu.consultarSaldo())).append("\n"); if(cuentas.isEmpty()) sb.append("(sin cuentas)\n"); return sb.toString(); } catch(Exception ex){ err=ex; return null; } }
-            @Override protected void done(){ if(err!=null){ if(manejarErrorSesion(err)) return; JOptionPane.showMessageDialog(PanelAdminClientes.this, err.getMessage(), "Error", JOptionPane.ERROR_MESSAGE); return; } try { JOptionPane.showMessageDialog(PanelAdminClientes.this, new JScrollPane(new JTextArea(get(), 18, 50)), "Detalle del cliente", JOptionPane.INFORMATION_MESSAGE); } catch(Exception e){} }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true);
+        TareaSesion.ejecutar(sesion, s -> { Cliente c = admin.consultarCliente(s,id); List<Cuenta> cuentas = admin.cuentasDeCliente(s,id); StringBuilder sb = new StringBuilder(); sb.append("Nombre: ").append(c.obtenerNombre()).append("\nIdentificación: ").append(c.obtenerIdentificacion()).append("\nCorreo: ").append(c.obtenerCorreo()).append("\nTeléfono: ").append(c.obtenerTelefono()).append("\nEstado: ").append(c.obtenerEstado()).append("\n\nCuentas:\n"); for(Cuenta cu:cuentas) sb.append("- ").append(cu.obtenerNumeroCuenta()).append(" | ").append(cu.obtenerTipoCuenta()).append(" | ").append(cu.obtenerEstado()).append(" | ").append(UtilFormato.moneda(cu.consultarSaldo())).append("\n"); if(cuentas.isEmpty()) sb.append("(sin cuentas)\n"); return sb.toString(); },
+                texto -> JOptionPane.showMessageDialog(this, new JScrollPane(new JTextArea(texto, 18, 50)), "Detalle del cliente", JOptionPane.INFORMATION_MESSAGE),
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void editarCliente() {
         String id = idSeleccionado(); if (id == null) { msg.setForeground(Estilos.ADVERTENCIA); msg.setText("Selecciona un cliente."); return; }
-        new SwingWorker<Cliente, Void>() { Exception err; @Override protected Cliente doInBackground(){ try { return admin.consultarCliente(sesion.getSesion(), id); } catch(Exception ex){ err=ex; return null; } }
-            @Override protected void done(){ if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); return; } try {
-                Cliente c = get();
-                JTextField nombre = new JTextField(c.obtenerNombre(), 24);
-                JTextField correo = new JTextField(c.obtenerCorreo(), 24);
-                JTextField tel = new JTextField(c.obtenerTelefono(), 24);
-                Object[] form = {"Nombre:", nombre, "Correo:", correo, "Teléfono:", tel};
-                int op = JOptionPane.showConfirmDialog(PanelAdminClientes.this, form, "Editar cliente " + id, JOptionPane.OK_CANCEL_OPTION);
-                if (op != JOptionPane.OK_OPTION) return;
-                new SwingWorker<Void,Void>() { Exception err2; @Override protected Void doInBackground(){ try { admin.actualizarCliente(sesion.getSesion(), id, nombre.getText().trim(), correo.getText().trim(), tel.getText().trim()); } catch(Exception ex){ err2=ex; } return null; }
-                    @Override protected void done(){ if(err2!=null){ if(manejarErrorSesion(err2)) return; msg.setForeground(Estilos.ERROR); msg.setText(err2.getMessage()); } else { msg.setForeground(Estilos.EXITO); msg.setText("Cliente actualizado."); refrescar(); } }
-                }.execute();
-            } catch(Exception e){ msg.setForeground(Estilos.ERROR); msg.setText(e.getMessage()); } }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true);
+        TareaSesion.ejecutar(sesion, s -> admin.consultarCliente(s, id),
+                c -> {
+                    JTextField nombre = new JTextField(c.obtenerNombre(), 24); JTextField correo = new JTextField(c.obtenerCorreo(), 24); JTextField tel = new JTextField(c.obtenerTelefono(), 24);
+                    int op = JOptionPane.showConfirmDialog(this, new Object[]{"Nombre:", nombre, "Correo:", correo, "Teléfono:", tel}, "Editar cliente " + id, JOptionPane.OK_CANCEL_OPTION);
+                    if (op != JOptionPane.OK_OPTION) return;
+                    if (ocupada) return; ocupada=true; progreso.setVisible(true);
+                    TareaSesion.ejecutar(sesion, s2 -> { admin.actualizarCliente(s2, id, nombre.getText().trim(), correo.getText().trim(), tel.getText().trim()); return null; },
+                            v -> { msg.setForeground(Estilos.EXITO); msg.setText("Cliente actualizado."); refrescar(); },
+                            err2 -> { msg.setForeground(Estilos.ERROR); msg.setText(err2.getMessage()==null?"Error inesperado.":err2.getMessage()); },
+                            () -> { ocupada=false; progreso.setVisible(false); });
+                }, err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); }, () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void cambiarEstado(EstadoUsuario estado) {
         String id = idSeleccionado(); if (id == null) { msg.setForeground(Estilos.ADVERTENCIA); msg.setText("Selecciona un cliente."); return; }
         int conf = JOptionPane.showConfirmDialog(this, "¿Cambiar estado del cliente " + id + " a " + estado + "?", "Confirmar", JOptionPane.YES_NO_OPTION);
         if (conf != JOptionPane.YES_OPTION) return;
-        new SwingWorker<Void, Void>() { Exception err; @Override protected Void doInBackground(){ try { admin.cambiarEstadoCliente(sesion.getSesion(), id, estado); } catch(Exception ex){ err=ex; } return null; }
-            @Override protected void done(){ if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); } else { msg.setForeground(Estilos.EXITO); msg.setText("Estado actualizado."); refrescar(); } }
-        }.execute();
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
+        if (ocupada) return; ocupada=true; progreso.setVisible(true);
+        TareaSesion.ejecutar(sesion, s -> { admin.cambiarEstadoCliente(s, id, estado); return null; },
+                v -> { msg.setForeground(Estilos.EXITO); msg.setText("Estado actualizado."); refrescar(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 }

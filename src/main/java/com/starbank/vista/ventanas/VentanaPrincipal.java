@@ -27,6 +27,13 @@ public class VentanaPrincipal extends JFrame {
     private PanelRegistro panelRegistro;
     private PanelPrincipalCliente panelCliente;
     private PanelPrincipalAdmin panelAdmin;
+    private GatewayCliente gatewayClienteRemoto;
+    private GatewayCuenta gatewayCuentaRemoto;
+    private GatewayTransaccion gatewayTransaccionRemoto;
+    private GatewayAutenticacion gatewayAuthRemoto;
+    private GatewayAdmin gatewayAdminRemoto;
+    private GatewaySolicitud gatewaySolicitudRemoto;
+    private GatewayReporte gatewayReporteRemoto;
 
     public VentanaPrincipal(Supplier<ConfiguracionServicios> proveedorConfig) { this(proveedorConfig, false); }
 
@@ -90,28 +97,22 @@ public class VentanaPrincipal extends JFrame {
     private void construirAplicacionRemota() {
         panelCarga.setEstado("Conectando con servidor...");
         java.net.http.HttpClient http = crearHttpClientRemoto();
-        GatewayAutenticacion gatewayAuth = new GatewayAutenticacionRemoto(apiRemota, http);
+        gatewayAuthRemoto = new GatewayAutenticacionRemoto(apiRemota, http);
         GatewayRegistro gatewayRegistro = new GatewayRegistroRemoto(apiRemota, http);
-        GatewayCliente gatewayCliente = new GatewayClienteRemoto(apiRemota, http);
-        GatewayCuenta gatewayCuenta = new GatewayCuentaRemoto(apiRemota, http);
-        GatewayTransaccion gatewayTransaccion = new GatewayTransaccionRemoto(apiRemota, http);
-        GatewayAdmin gatewayAdmin = new GatewayAdminRemoto(apiRemota, http);
-        GatewaySolicitud gatewaySolicitud = new GatewaySolicitudRemoto(apiRemota, http);
-        GatewayReporte gatewayReporte = new GatewayReporteRemoto(apiRemota, http);
-        sesionControlador = new SesionControlador(gatewayAuth);
-        sesionControlador.setAlInvalidarSesion(msg -> manejarSesionInvalida(msg));
+        gatewayClienteRemoto = new GatewayClienteRemoto(apiRemota, http);
+        gatewayCuentaRemoto = new GatewayCuentaRemoto(apiRemota, http);
+        gatewayTransaccionRemoto = new GatewayTransaccionRemoto(apiRemota, http);
+        gatewayAdminRemoto = new GatewayAdminRemoto(apiRemota, http);
+        gatewaySolicitudRemoto = new GatewaySolicitudRemoto(apiRemota, http);
+        gatewayReporteRemoto = new GatewayReporteRemoto(apiRemota, http);
+        sesionControlador = new SesionControlador(gatewayAuthRemoto);
+        sesionControlador.setAlInvalidarSesion(this::manejarSesionInvalida);
         panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
         panelRegistro = new PanelRegistro();
-        LoginControlador loginControlador = new LoginControlador(gatewayAuth, sesionControlador, panelLogin, this::navegarPorRol);
-        RegistroControlador registroControlador = new RegistroControlador(gatewayRegistro, panelRegistro, () -> cards.show(root, "login"));
-        panelLogin.setControlador(loginControlador);
-        panelRegistro.setControlador(registroControlador);
-        panelCliente = new PanelPrincipalCliente(sesionControlador, this::volverLogin, gatewayCliente, gatewayCuenta, gatewayTransaccion, gatewayAuth, gatewaySolicitud);
-        panelAdmin = new PanelPrincipalAdmin(gatewayAdmin, gatewaySolicitud, gatewayReporte, sesionControlador, this::volverLogin);
+        panelLogin.setControlador(new LoginControlador(gatewayAuthRemoto, sesionControlador, panelLogin, this::navegarPorRol));
+        panelRegistro.setControlador(new RegistroControlador(gatewayRegistro, panelRegistro, () -> cards.show(root, "login")));
         root.add(panelLogin, "login");
         root.add(panelRegistro, "registro");
-        root.add(panelCliente, "cliente");
-        root.add(panelAdmin, "admin");
         panelCarga.detener();
         cards.show(root, "login");
     }
@@ -148,25 +149,20 @@ public class VentanaPrincipal extends JFrame {
 
     private void manejarSesionInvalida(String mensaje) {
         if (sesionControlador != null) sesionControlador.limpiarLocal();
+        limpiarVistasPrivadas();
         JOptionPane.showMessageDialog(this, mensaje, "Sesión", JOptionPane.WARNING_MESSAGE);
-        volverLogin();
+        cards.show(root, "login");
     }
 
     private void construirAplicacionLocal() {
         sesionControlador = new SesionControlador(config);
-        sesionControlador.setAlInvalidarSesion(msg -> manejarSesionInvalida(msg));
+        sesionControlador.setAlInvalidarSesion(this::manejarSesionInvalida);
         panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
         panelRegistro = new PanelRegistro();
-        LoginControlador loginControlador = new LoginControlador(config, sesionControlador, panelLogin, this::navegarPorRol);
-        RegistroControlador registroControlador = new RegistroControlador(config, panelRegistro, () -> cards.show(root, "login"));
-        panelLogin.setControlador(loginControlador);
-        panelRegistro.setControlador(registroControlador);
-        panelCliente = new PanelPrincipalCliente(config, sesionControlador, this::volverLogin);
-        panelAdmin = new PanelPrincipalAdmin(config, sesionControlador, this::volverLogin);
+        panelLogin.setControlador(new LoginControlador(config, sesionControlador, panelLogin, this::navegarPorRol));
+        panelRegistro.setControlador(new RegistroControlador(config, panelRegistro, () -> cards.show(root, "login")));
         root.add(panelLogin, "login");
         root.add(panelRegistro, "registro");
-        root.add(panelCliente, "cliente");
-        root.add(panelAdmin, "admin");
     }
 
     private JPanel crearPanelRemotoNoDisponible() {
@@ -189,16 +185,57 @@ public class VentanaPrincipal extends JFrame {
     }
 
     private void navegarPorRol(Rol rol) {
+        limpiarVistasPrivadas();
         if (rol == Rol.ADMINISTRADOR) {
+            panelAdmin = crearPanelAdmin();
+            root.add(panelAdmin, "admin");
             cards.show(root, "admin");
-            if (panelAdmin != null) panelAdmin.mostrarInicio();
+            panelAdmin.mostrarInicio();
         } else {
+            panelCliente = crearPanelCliente();
+            root.add(panelCliente, "cliente");
             cards.show(root, "cliente");
-            if (panelCliente != null) panelCliente.mostrarInicio();
+            panelCliente.mostrarInicio();
         }
     }
 
-    private void volverLogin() { cards.show(root, "login"); }
+    private PanelPrincipalCliente crearPanelCliente() {
+        if (apiRemota != null) {
+            return new PanelPrincipalCliente(sesionControlador, this::cerrarSesion, gatewayClienteRemoto,
+                    gatewayCuentaRemoto, gatewayTransaccionRemoto, gatewayAuthRemoto, gatewaySolicitudRemoto);
+        }
+        return new PanelPrincipalCliente(config, sesionControlador, this::cerrarSesion);
+    }
+
+    private PanelPrincipalAdmin crearPanelAdmin() {
+        if (apiRemota != null) {
+            return new PanelPrincipalAdmin(gatewayAdminRemoto, gatewaySolicitudRemoto, gatewayReporteRemoto, sesionControlador, this::cerrarSesion);
+        }
+        return new PanelPrincipalAdmin(config, sesionControlador, this::cerrarSesion);
+    }
+
+    private void limpiarVistasPrivadas() {
+        if (panelCliente != null) { root.remove(panelCliente); panelCliente = null; }
+        if (panelAdmin != null) { root.remove(panelAdmin); panelAdmin = null; }
+        root.revalidate();
+        root.repaint();
+    }
+
+    private void cerrarSesion() {
+        limpiarVistasPrivadas();
+        cards.show(root, "login");
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() {
+                if (sesionControlador != null) try { sesionControlador.cerrar(); } catch (Exception ignored) {}
+                return null;
+            }
+        }.execute();
+    }
+
+    private void volverLogin() {
+        limpiarVistasPrivadas();
+        cards.show(root, "login");
+    }
 
     private void confirmarSalida() {
         int op = JOptionPane.showConfirmDialog(this, "¿Desea cerrar StarBank?", "Confirmar salida", JOptionPane.YES_NO_OPTION);

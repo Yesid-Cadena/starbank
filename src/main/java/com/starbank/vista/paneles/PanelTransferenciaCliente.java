@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.*;
 import com.starbank.modelo.entidades.Cuenta;
 import com.starbank.modelo.entidades.Transaccion;
@@ -24,7 +25,9 @@ public class PanelTransferenciaCliente extends JPanel implements PanelPrincipalC
     private final JLabel lblSaldo = new JLabel("Saldo disponible: -");
     private final JLabel lblEstimado = new JLabel("Saldo estimado: -");
     private final BotonPrimario btn = new BotonPrimario("Confirmar transferencia");
+    private final JProgressBar progreso = new JProgressBar();
     private List<Cuenta> cuentas = List.of();
+    private boolean ocupada;
 
     public PanelTransferenciaCliente(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayCuentaLocal(config), new GatewayTransaccionLocal(config), sesion); }
     public PanelTransferenciaCliente(GatewayCuenta gatewayCuenta, GatewayTransaccion gatewayTransaccion, SesionControlador sesion) {
@@ -38,6 +41,7 @@ public class PanelTransferenciaCliente extends JPanel implements PanelPrincipalC
         form.add(titulo("Monto (COP)")); form.add(monto); form.add(Box.createVerticalStrut(12));
         form.add(titulo("Descripción")); form.add(descripcion); form.add(Box.createVerticalStrut(12));
         mensaje.setForeground(Estilos.ERROR); mensaje.setAlignmentX(Component.LEFT_ALIGNMENT); form.add(mensaje); form.add(Box.createVerticalStrut(12));
+        progreso.setIndeterminate(true); progreso.setVisible(false); progreso.setAlignmentX(Component.LEFT_ALIGNMENT); progreso.setMaximumSize(new Dimension(260,8)); form.add(progreso); form.add(Box.createVerticalStrut(8));
         btn.setAlignmentX(Component.LEFT_ALIGNMENT); btn.setMaximumSize(new Dimension(260,48)); btn.addActionListener(e -> ejecutar()); form.add(btn);
         JPanel resumen = tarjetaForm(); resumen.add(titulo("Resumen")); resumen.add(Box.createVerticalStrut(8)); lblSaldo.setAlignmentX(Component.LEFT_ALIGNMENT); lblEstimado.setAlignmentX(Component.LEFT_ALIGNMENT); lblSaldo.setForeground(Estilos.TEXTO_SECUNDARIO); lblEstimado.setForeground(Estilos.TEXTO_SECUNDARIO); resumen.add(lblSaldo); resumen.add(Box.createVerticalStrut(8)); resumen.add(lblEstimado);
         gc.gridx=0; gc.weightx=0.62; gc.insets=new Insets(0,0,0,12); contenido.add(form, gc); gc.gridx=1; gc.weightx=0.38; gc.insets=new Insets(0,12,0,0); contenido.add(resumen, gc);
@@ -49,38 +53,36 @@ public class PanelTransferenciaCliente extends JPanel implements PanelPrincipalC
     private JPanel tarjetaForm() { JPanel p = new JPanel(); p.setBackground(Color.WHITE); p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS)); p.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Estilos.BORDE), new EmptyBorder(24,24,24,24))); return p; }
     private JLabel titulo(String t) { JLabel l = new JLabel(t); l.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD)); l.setForeground(Estilos.TEXTO); l.setAlignmentX(Component.LEFT_ALIGNMENT); return l; }
     @Override public void refrescar() {
-        try {
-            encabezado.setUsuario(sesion.usuarioActual().obtenerNombre());
-            cuentas = gatewayCuenta.consultarPorCliente(sesion.getSesion());
-            cbOrigen.removeAllItems(); for (Cuenta c : cuentas) cbOrigen.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta() + " (" + UtilFormato.moneda(c.consultarSaldo()) + ")");
-            boolean hay = !cuentas.isEmpty();
-            btn.setEnabled(hay); cbOrigen.setEnabled(hay); destino.setEnabled(hay); monto.setEnabled(hay); descripcion.setEnabled(hay);
-            if (!hay) { mensaje.setForeground(Estilos.ADVERTENCIA); mensaje.setText("No tienes cuentas disponibles. Abre una cuenta en Mis cuentas."); } else mensaje.setText(" ");
-            actualizarResumen();
-        } catch (Exception ex) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Error al consultar cuentas: " + ex.getMessage()); btn.setEnabled(false); }
+        if (ocupada) return;
+        ocupada = true; progreso.setVisible(true); btn.setEnabled(false);
+        TareaSesion.ejecutar(sesion, s -> new Object[]{sesion.usuarioActual().obtenerNombre(), gatewayCuenta.consultarPorCliente(s)},
+                datos -> {
+                    encabezado.setUsuario((String) datos[0]);
+                    @SuppressWarnings("unchecked") List<Cuenta> lista = (List<Cuenta>) datos[1];
+                    cuentas = lista; cbOrigen.removeAllItems(); for (Cuenta c : cuentas) cbOrigen.addItem(c.obtenerNumeroCuenta() + " - " + c.obtenerTipoCuenta() + " (" + UtilFormato.moneda(c.consultarSaldo()) + ")");
+                    boolean hay = !cuentas.isEmpty();
+                    cbOrigen.setEnabled(hay); destino.setEnabled(hay); monto.setEnabled(hay); descripcion.setEnabled(hay);
+                    if (!hay) { mensaje.setForeground(Estilos.ADVERTENCIA); mensaje.setText("No tienes cuentas disponibles. Abre una cuenta en Mis cuentas."); }
+                    else if (mensaje.getForeground().equals(Estilos.ADVERTENCIA)) mensaje.setText(" ");
+                    actualizarResumen();
+                }, ex -> { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Error al consultar cuentas: " + ex.getMessage()); },
+                () -> { ocupada = false; progreso.setVisible(false); btn.setEnabled(!cuentas.isEmpty()); });
     }
     private void actualizarResumen() {
-        if (cbOrigen.getSelectedIndex() < 0 || cuentas.isEmpty()) { lblSaldo.setText("Saldo disponible: -"); lblEstimado.setText("Saldo estimado: -"); return; }
+        if (cbOrigen.getSelectedIndex() < 0 || cbOrigen.getSelectedIndex() >= cuentas.size()) { lblSaldo.setText("Saldo disponible: -"); lblEstimado.setText("Saldo estimado: -"); return; }
         Cuenta c = cuentas.get(cbOrigen.getSelectedIndex()); lblSaldo.setText("Saldo disponible: " + UtilFormato.moneda(c.consultarSaldo()));
         try { BigDecimal v = new BigDecimal(monto.getText().trim().replace(".", "").replace(",", ".")); lblEstimado.setText("Saldo estimado: " + UtilFormato.moneda(c.consultarSaldo().subtract(v))); } catch (Exception e) { lblEstimado.setText("Saldo estimado: -"); }
     }
     private void ejecutar() {
-        if (cbOrigen.getSelectedIndex() < 0) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Selecciona una cuenta origen."); return; }
+        if (ocupada || cbOrigen.getSelectedIndex() < 0 || cbOrigen.getSelectedIndex() >= cuentas.size()) { if (cbOrigen.getSelectedIndex() < 0) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Selecciona una cuenta origen."); } return; }
         Cuenta origen = cuentas.get(cbOrigen.getSelectedIndex()); String dest = destino.getText().trim();
         BigDecimal valor; try { valor = new BigDecimal(monto.getText().trim().replace(".", "").replace(",", ".")); } catch (Exception e) { mensaje.setForeground(Estilos.ERROR); mensaje.setText("Monto inválido."); return; }
         int conf = JOptionPane.showConfirmDialog(this, "Confirmar transferencia de " + UtilFormato.moneda(valor) + "\nDesde: " + origen.obtenerNumeroCuenta() + "\nHacia: " + dest, "Confirmar transferencia", JOptionPane.YES_NO_OPTION);
         if (conf != JOptionPane.YES_OPTION) return;
-        btn.setEnabled(false);
-        new SwingWorker<Transaccion, Void>() { Exception err; @Override protected Transaccion doInBackground() { try { return gatewayTransaccion.transferir(sesion.getSesion(), origen.obtenerNumeroCuenta(), dest, valor, descripcion.getText()); } catch (Exception ex) { err = ex; return null; } }
-            @Override protected void done() { btn.setEnabled(true); if (err != null) { mensaje.setForeground(Estilos.ERROR); mensaje.setText(err.getMessage()); } else { try { Transaccion t = get(); mensaje.setForeground(Estilos.EXITO); mensaje.setText("Transferencia procesada. Estado: " + t.obtenerEstado() + ". Comprobante: " + t.obtenerIdentificador()); monto.setText(""); destino.setText(""); descripcion.setText(""); refrescar(); } catch (Exception ex) { mensaje.setForeground(Estilos.ERROR); mensaje.setText(ex.getMessage()); } } }
-        }.execute();
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
+        ocupada = true; btn.setEnabled(false); progreso.setVisible(true); mensaje.setText(" ");
+        TareaSesion.ejecutar(sesion, s -> gatewayTransaccion.transferir(s, origen.obtenerNumeroCuenta(), dest, valor, descripcion.getText()),
+                t -> { mensaje.setForeground(Estilos.EXITO); mensaje.setText("Transferencia procesada. Estado: " + t.obtenerEstado() + ". Comprobante: " + t.obtenerIdentificador()); monto.setText(""); destino.setText(""); descripcion.setText(""); refrescar(); },
+                err -> { mensaje.setForeground(Estilos.ERROR); mensaje.setText(err.getMessage()); },
+                () -> { ocupada = false; progreso.setVisible(false); btn.setEnabled(!cuentas.isEmpty()); });
     }
 }

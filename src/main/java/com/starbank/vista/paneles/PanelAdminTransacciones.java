@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.GatewayAdmin;
 import com.starbank.controlador.gateway.GatewayAdminLocal;
 import com.starbank.modelo.entidades.Transaccion;
@@ -24,9 +25,11 @@ public class PanelAdminTransacciones extends JPanel implements PanelPrincipalCli
     private final JTextField txtDesde = new JTextField(10);
     private final JTextField txtHasta = new JTextField(10);
     private final JComboBox<String> cbTipo = new JComboBox<>(new String[]{"Todos","DEPOSITO","RETIRO","TRANSFERENCIA"});
-    private final JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Todos","EXITOSA","RECHAZADA"});
+    private final JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Todos","COMPLETADA","PENDIENTE","RECHAZADA"});
     private final JLabel msg = new JLabel(" ");
+    private final JProgressBar progreso = new JProgressBar();
     private List<Transaccion> todas = List.of();
+    private boolean ocupada;
 
     public PanelAdminTransacciones(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayAdminLocal(config), sesion); }
     public PanelAdminTransacciones(GatewayAdmin admin, SesionControlador sesion) {
@@ -39,7 +42,8 @@ public class PanelAdminTransacciones extends JPanel implements PanelPrincipalCli
         top.add(new JLabel("Tipo:")); top.add(cbTipo); top.add(new JLabel("Estado:")); top.add(cbEstado);
         BotonPrimario filtrar = new BotonPrimario("Filtrar"); filtrar.setPreferredSize(new Dimension(110,38)); filtrar.addActionListener(e -> aplicarFiltro());
         BotonSecundario detalle = new BotonSecundario("Ver detalle"); detalle.addActionListener(e -> verDetalle());
-        top.add(filtrar); top.add(detalle);
+        progreso.setIndeterminate(true); progreso.setVisible(false); progreso.setPreferredSize(new Dimension(90,8));
+        top.add(filtrar); top.add(detalle); top.add(progreso);
         JPanel centro = new JPanel(new BorderLayout()); centro.setOpaque(false); centro.setBorder(new EmptyBorder(12,24,24,24));
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); centro.add(msg, BorderLayout.NORTH);
         centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
@@ -47,16 +51,11 @@ public class PanelAdminTransacciones extends JPanel implements PanelPrincipalCli
     }
 
     @Override public void refrescar() {
-        msg.setText("Cargando...");
-        new SwingWorker<List<Transaccion>, Void>() {
-            Exception err;
-            @Override protected List<Transaccion> doInBackground(){ try { return admin.listarTransacciones(sesion.getSesion()); } catch(Exception ex){ err=ex; return List.of(); } }
-            @Override protected void done(){
-                try { encabezado.setUsuario(sesion.usuarioActual().obtenerNombre()); } catch(Exception ignored){}
-                if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); return; }
-                try { todas = get(); aplicarFiltro(); } catch(Exception e){ msg.setForeground(Estilos.ERROR); msg.setText(e.getMessage()); }
-            }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true); msg.setText("Cargando...");
+        TareaSesion.ejecutar(sesion, s -> new Object[]{sesion.usuarioActual().obtenerNombre(), admin.listarTransacciones(s)},
+                datos -> { encabezado.setUsuario((String) datos[0]); @SuppressWarnings("unchecked") List<Transaccion> lista=(List<Transaccion>)datos[1]; todas=lista; aplicarFiltro(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void aplicarFiltro() {
@@ -78,10 +77,7 @@ public class PanelAdminTransacciones extends JPanel implements PanelPrincipalCli
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); msg.setText("Transacciones: " + filtradas.size() + " (solo lectura)");
     }
 
-    private LocalDate parseFecha(String s) {
-        if (s == null || s.trim().isEmpty()) return null;
-        try { return LocalDate.parse(s.trim()); } catch (DateTimeParseException e) { return null; }
-    }
+    private LocalDate parseFecha(String s) { if (s == null || s.trim().isEmpty()) return null; try { return LocalDate.parse(s.trim()); } catch (DateTimeParseException e) { return null; } }
 
     private void verDetalle() {
         int r = tabla.getSelectedRow(); if (r < 0) { msg.setForeground(Estilos.ADVERTENCIA); msg.setText("Selecciona una transacción."); return; }
@@ -90,13 +86,5 @@ public class PanelAdminTransacciones extends JPanel implements PanelPrincipalCli
         for (int i=0; i<modelo.getColumnCount(); i++) sb.append(modelo.getColumnName(i)).append(": ").append(modelo.getValueAt(m,i)).append("\n");
         JTextArea area = new JTextArea(sb.toString(), 10, 45); area.setEditable(false); area.setLineWrap(true); area.setWrapStyleWord(true);
         JOptionPane.showMessageDialog(this, new JScrollPane(area), "Detalle de transacción", JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
     }
 }

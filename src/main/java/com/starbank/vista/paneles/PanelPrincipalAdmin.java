@@ -64,7 +64,7 @@ public class PanelPrincipalAdmin extends JPanel {
         salir.setFocusPainted(false); salir.setContentAreaFilled(false); salir.setBorderPainted(false);
         salir.setForeground(new Color(0xFCA5A5)); salir.setFont(Estilos.FUENTE_NORMAL.deriveFont(Font.BOLD));
         salir.setHorizontalAlignment(SwingConstants.LEFT); salir.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        salir.addActionListener(e -> { sesion.cerrar(); alCerrarSesion.run(); });
+        salir.addActionListener(e -> alCerrarSesion.run());
         bottom.add(salir);
         menu.add(top, BorderLayout.NORTH); menu.add(bottom, BorderLayout.SOUTH);
         return menu;

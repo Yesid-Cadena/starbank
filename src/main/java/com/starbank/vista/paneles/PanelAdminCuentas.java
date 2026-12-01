@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.GatewayAdmin;
 import com.starbank.controlador.gateway.GatewayAdminLocal;
 import com.starbank.modelo.entidades.Cuenta;
@@ -22,9 +23,11 @@ public class PanelAdminCuentas extends JPanel implements PanelPrincipalCliente.R
     private final JTable tabla = new JTable(modelo);
     private final JTextField txtBuscar = new JTextField(16);
     private final JComboBox<String> cbTipo = new JComboBox<>(new String[]{"Todos","AHORROS","CORRIENTE"});
-    private final JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Todos","ACTIVA","BLOQUEADA"});
+    private final JComboBox<String> cbEstado = new JComboBox<>(new String[]{"Todos","ACTIVA","BLOQUEADA","CERRADA"});
     private final JLabel msg = new JLabel(" ");
+    private final JProgressBar progreso = new JProgressBar();
     private List<Cuenta> todas = List.of();
+    private boolean ocupada;
 
     public PanelAdminCuentas(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayAdminLocal(config), sesion); }
     public PanelAdminCuentas(GatewayAdmin admin, SesionControlador sesion) {
@@ -37,17 +40,19 @@ public class PanelAdminCuentas extends JPanel implements PanelPrincipalCliente.R
         BotonSecundario crear = new BotonSecundario("Crear cuenta"); crear.addActionListener(e -> crearCuenta());
         BotonSecundario bloquear = new BotonSecundario("Bloquear"); bloquear.addActionListener(e -> cambiarBloqueo(true));
         BotonSecundario desbloquear = new BotonSecundario("Desbloquear"); desbloquear.addActionListener(e -> cambiarBloqueo(false));
-        top.add(filtrar); top.add(crear); top.add(bloquear); top.add(desbloquear);
+        progreso.setIndeterminate(true); progreso.setVisible(false); progreso.setPreferredSize(new Dimension(90,8));
+        top.add(filtrar); top.add(crear); top.add(bloquear); top.add(desbloquear); top.add(progreso);
         JPanel centro = new JPanel(new BorderLayout()); centro.setOpaque(false); centro.setBorder(new EmptyBorder(12,24,24,24));
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); centro.add(msg, BorderLayout.NORTH); centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
         add(top, BorderLayout.BEFORE_FIRST_LINE); add(centro, BorderLayout.CENTER);
     }
 
     @Override public void refrescar() {
-        msg.setText("Cargando...");
-        new SwingWorker<List<Cuenta>, Void>() { Exception err; @Override protected List<Cuenta> doInBackground(){ try { return admin.listarCuentas(sesion.getSesion()); } catch(Exception ex){ err=ex; return List.of(); } }
-            @Override protected void done(){ try { encabezado.setUsuario(sesion.usuarioActual().obtenerNombre()); } catch(Exception ignored){} if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); return; } try{ todas=get(); aplicarFiltro(); }catch(Exception e){ msg.setForeground(Estilos.ERROR); msg.setText(e.getMessage()); } }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true); msg.setText("Cargando...");
+        TareaSesion.ejecutar(sesion, s -> new Object[]{sesion.usuarioActual().obtenerNombre(), admin.listarCuentas(s)},
+                datos -> { encabezado.setUsuario((String) datos[0]); @SuppressWarnings("unchecked") List<Cuenta> lista=(List<Cuenta>)datos[1]; todas=lista; aplicarFiltro(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void aplicarFiltro() {
@@ -69,28 +74,23 @@ public class PanelAdminCuentas extends JPanel implements PanelPrincipalCliente.R
 
     private void crearCuenta() {
         JTextField id = new JTextField(); JComboBox<TipoCuenta> tipo = new JComboBox<>(TipoCuenta.values());
-        Object[] msgObj = {"Identificación del cliente:", id, "Tipo de cuenta:", tipo};
-        int op = JOptionPane.showConfirmDialog(this, msgObj, "Crear cuenta", JOptionPane.OK_CANCEL_OPTION);
+        int op = JOptionPane.showConfirmDialog(this, new Object[]{"Identificación del cliente:", id, "Tipo de cuenta:", tipo}, "Crear cuenta", JOptionPane.OK_CANCEL_OPTION);
         if (op != JOptionPane.OK_OPTION) return;
-        new SwingWorker<Void,Void>() { Exception err; @Override protected Void doInBackground(){ try { admin.crearCuenta(sesion.getSesion(), id.getText().trim(), (TipoCuenta) tipo.getSelectedItem()); } catch(Exception ex){ err=ex; } return null; }
-            @Override protected void done(){ if(err!=null){ if(manejarErrorSesion(err)) return; JOptionPane.showMessageDialog(PanelAdminCuentas.this, err.getMessage(), "Error", JOptionPane.ERROR_MESSAGE); } else { msg.setForeground(Estilos.EXITO); msg.setText("Cuenta creada."); refrescar(); } }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true);
+        TareaSesion.ejecutar(sesion, s -> { admin.crearCuenta(s, id.getText().trim(), (TipoCuenta) tipo.getSelectedItem()); return null; },
+                v -> { msg.setForeground(Estilos.EXITO); msg.setText("Cuenta creada."); refrescar(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void cambiarBloqueo(boolean bloquear) {
         String num = numeroSeleccionado(); if (num==null) { msg.setForeground(Estilos.ADVERTENCIA); msg.setText("Selecciona una cuenta."); return; }
         int conf = JOptionPane.showConfirmDialog(this, (bloquear?"¿Bloquear":"¿Desbloquear") + " la cuenta " + num + "?", "Confirmar", JOptionPane.YES_NO_OPTION);
         if (conf != JOptionPane.YES_OPTION) return;
-        new SwingWorker<Void,Void>() { Exception err; @Override protected Void doInBackground(){ try { if(bloquear) admin.bloquearCuenta(sesion.getSesion(), num); else admin.desbloquearCuenta(sesion.getSesion(), num); } catch(Exception ex){ err=ex; } return null; }
-            @Override protected void done(){ if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); } else { msg.setForeground(Estilos.EXITO); msg.setText("Cuenta actualizada."); refrescar(); } }
-        }.execute();
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
+        if (ocupada) return; ocupada=true; progreso.setVisible(true);
+        TareaSesion.ejecutar(sesion, s -> { if(bloquear) admin.bloquearCuenta(s, num); else admin.desbloquearCuenta(s, num); return null; },
+                v -> { msg.setForeground(Estilos.EXITO); msg.setText("Cuenta actualizada."); refrescar(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 }

@@ -2,6 +2,7 @@ package com.starbank.vista.paneles;
 
 import com.starbank.configuracion.ConfiguracionServicios;
 import com.starbank.controlador.SesionControlador;
+import com.starbank.controlador.TareaSesion;
 import com.starbank.controlador.gateway.GatewayAdmin;
 import com.starbank.controlador.gateway.GatewayAdminLocal;
 import com.starbank.modelo.entidades.RegistroActividad;
@@ -28,7 +29,9 @@ public class PanelAdminAuditoria extends JPanel implements PanelPrincipalCliente
     private final JTextField txtActividad = new JTextField(10);
     private final JComboBox<String> cbResultado = new JComboBox<>(new String[]{"Todos","EXITOSO","FALLIDO","RECHAZADO","ERROR"});
     private final JLabel msg = new JLabel(" ");
+    private final JProgressBar progreso = new JProgressBar();
     private List<RegistroActividad> todos = List.of();
+    private boolean ocupada;
 
     public PanelAdminAuditoria(ConfiguracionServicios config, SesionControlador sesion) { this(new GatewayAdminLocal(config), sesion); }
     public PanelAdminAuditoria(GatewayAdmin admin, SesionControlador sesion) {
@@ -50,7 +53,8 @@ public class PanelAdminAuditoria extends JPanel implements PanelPrincipalCliente
         top.add(new JLabel("Actividad:")); top.add(txtActividad);
         top.add(new JLabel("Resultado:")); top.add(cbResultado);
         BotonPrimario filtrar = new BotonPrimario("Filtrar"); filtrar.setPreferredSize(new Dimension(100,38)); filtrar.addActionListener(e -> aplicarFiltro());
-        top.add(filtrar);
+        progreso.setIndeterminate(true); progreso.setVisible(false); progreso.setPreferredSize(new Dimension(90,8));
+        top.add(filtrar); top.add(progreso);
         JPanel centro = new JPanel(new BorderLayout()); centro.setOpaque(false); centro.setBorder(new EmptyBorder(12,24,24,24));
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); centro.add(msg, BorderLayout.NORTH);
         centro.add(new JScrollPane(tabla), BorderLayout.CENTER);
@@ -58,16 +62,11 @@ public class PanelAdminAuditoria extends JPanel implements PanelPrincipalCliente
     }
 
     @Override public void refrescar() {
-        msg.setText("Cargando...");
-        new SwingWorker<List<RegistroActividad>, Void>() {
-            Exception err;
-            @Override protected List<RegistroActividad> doInBackground(){ try { return admin.listarAuditoria(sesion.getSesion()); } catch(Exception ex){ err=ex; return List.of(); } }
-            @Override protected void done(){
-                try { encabezado.setUsuario(sesion.usuarioActual().obtenerNombre()); } catch(Exception ignored){}
-                if(err!=null){ if(manejarErrorSesion(err)) return; msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()); return; }
-                try { todos = get(); aplicarFiltro(); } catch(Exception e){ msg.setForeground(Estilos.ERROR); msg.setText(e.getMessage()); }
-            }
-        }.execute();
+        if (ocupada) return; ocupada=true; progreso.setVisible(true); msg.setText("Cargando...");
+        TareaSesion.ejecutar(sesion, s -> new Object[]{sesion.usuarioActual().obtenerNombre(), admin.listarAuditoria(s)},
+                datos -> { encabezado.setUsuario((String) datos[0]); @SuppressWarnings("unchecked") List<RegistroActividad> lista=(List<RegistroActividad>)datos[1]; todos=lista; aplicarFiltro(); },
+                err -> { msg.setForeground(Estilos.ERROR); msg.setText(err.getMessage()==null?"Error inesperado.":err.getMessage()); },
+                () -> { ocupada=false; progreso.setVisible(false); });
     }
 
     private void aplicarFiltro() {
@@ -92,16 +91,5 @@ public class PanelAdminAuditoria extends JPanel implements PanelPrincipalCliente
         msg.setForeground(Estilos.TEXTO_SECUNDARIO); msg.setText("Registros: " + filtradas.size() + " (solo lectura)");
     }
 
-    private LocalDate parseFecha(String s) {
-        if (s == null || s.trim().isEmpty()) return null;
-        try { return LocalDate.parse(s.trim()); } catch (DateTimeParseException e) { return null; }
-    }
-
-    private boolean manejarErrorSesion(Exception err) {
-        if (err instanceof com.starbank.excepciones.SesionExpiradaException || err instanceof com.starbank.excepciones.SesionInvalidaException) {
-            sesion.notificarSesionInvalida(err);
-            return true;
-        }
-        return false;
-    }
+    private LocalDate parseFecha(String s) { if (s == null || s.trim().isEmpty()) return null; try { return LocalDate.parse(s.trim()); } catch (DateTimeParseException e) { return null; } }
 }
