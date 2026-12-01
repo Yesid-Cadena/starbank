@@ -34,10 +34,20 @@ public final class UnidadTrabajoJdbc implements UnidadTrabajo {
 
     @Override
     public <T> T ejecutar(Supplier<T> operacion) {
+        return ejecutarConAislamiento(operacion, Connection.TRANSACTION_READ_COMMITTED);
+    }
+
+    @Override
+    public <T> T consultarConsistente(Supplier<T> consulta) {
+        return ejecutarConAislamiento(consulta, Connection.TRANSACTION_REPEATABLE_READ);
+    }
+
+    private <T> T ejecutarConAislamiento(Supplier<T> operacion, int aislamiento) {
         if (actual.get() != null) {
             return operacion.get();
         }
         try (Connection c = conexion.abrir()) {
+            c.setTransactionIsolation(aislamiento);
             c.setAutoCommit(false);
             actual.set(c);
             try {

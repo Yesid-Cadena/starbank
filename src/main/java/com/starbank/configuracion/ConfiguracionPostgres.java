@@ -41,6 +41,7 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
     private final CuentaServicio cuentas;
     private final TransaccionServicio transacciones;
     private final com.starbank.modelo.servicios.SolicitudServicio solicitudes;
+    private final com.starbank.modelo.servicios.ReporteServicio reportes;
 
     public ConfiguracionPostgres(ConexionPostgres conexion) {
         this(conexion, Clock.systemDefaultZone());
@@ -63,6 +64,8 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
         this.solicitudes = new com.starbank.modelo.servicios.SolicitudServicio(
                 new com.starbank.modelo.repositorios.jdbc.SolicitudRepositorioJdbc(unidadTrabajo),
                 unidadTrabajo, autorizacion, auditoria, reloj);
+        this.reportes = new com.starbank.modelo.servicios.ReporteServicio(usuarios, repositorioCuentas, repositorioTransacciones,
+                repositorioActividad, unidadTrabajo, autorizacion, auditoria, reloj);
     }
 
     public void inicializarEsquema() {
@@ -115,4 +118,5 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
     @Override public CuentaServicio obtenerCuentas() { return cuentas; }
     @Override public TransaccionServicio obtenerTransacciones() { return transacciones; }
     @Override public com.starbank.modelo.servicios.SolicitudServicio obtenerSolicitudes() { return solicitudes; }
+    @Override public com.starbank.modelo.servicios.ReporteServicio obtenerReportes() { return reportes; }
 }

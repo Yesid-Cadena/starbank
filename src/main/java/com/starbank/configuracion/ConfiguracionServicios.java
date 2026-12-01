@@ -20,4 +20,5 @@ public interface ConfiguracionServicios {
     CuentaServicio obtenerCuentas();
     TransaccionServicio obtenerTransacciones();
     com.starbank.modelo.servicios.SolicitudServicio obtenerSolicitudes();
+    com.starbank.modelo.servicios.ReporteServicio obtenerReportes();
 }

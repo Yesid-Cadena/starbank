@@ -97,6 +97,7 @@ public class VentanaPrincipal extends JFrame {
         GatewayTransaccion gatewayTransaccion = new GatewayTransaccionRemoto(apiRemota, http);
         GatewayAdmin gatewayAdmin = new GatewayAdminRemoto(apiRemota, http);
         GatewaySolicitud gatewaySolicitud = new GatewaySolicitudRemoto(apiRemota, http);
+        GatewayReporte gatewayReporte = new GatewayReporteRemoto(apiRemota, http);
         sesionControlador = new SesionControlador(gatewayAuth);
         sesionControlador.setAlInvalidarSesion(msg -> manejarSesionInvalida(msg));
         panelLogin = new PanelLogin(() -> cards.show(root, "registro"));
@@ -106,7 +107,7 @@ public class VentanaPrincipal extends JFrame {
         panelLogin.setControlador(loginControlador);
         panelRegistro.setControlador(registroControlador);
         panelCliente = new PanelPrincipalCliente(sesionControlador, this::volverLogin, gatewayCliente, gatewayCuenta, gatewayTransaccion, gatewayAuth, gatewaySolicitud);
-        panelAdmin = new PanelPrincipalAdmin(gatewayAdmin, gatewaySolicitud, sesionControlador, this::volverLogin);
+        panelAdmin = new PanelPrincipalAdmin(gatewayAdmin, gatewaySolicitud, gatewayReporte, sesionControlador, this::volverLogin);
         root.add(panelLogin, "login");
         root.add(panelRegistro, "registro");
         root.add(panelCliente, "cliente");

@@ -233,6 +233,21 @@ public class StarBankServidor {
             config.obtenerAutorizacion().exigirAdministrador(token);
             String path = ex.getRequestURI().getPath();
             String m = ex.getRequestMethod();
+            if (path.startsWith("/api/admin/reportes/")) {
+                if (!m.equals("GET")) { enviarError(ex, 405, "METODO_NO_PERMITIDO", "Método no permitido."); return; }
+                var tipos = Map.of("clientes", com.starbank.modelo.enumeraciones.TipoReporte.CLIENTES,
+                        "cuentas", com.starbank.modelo.enumeraciones.TipoReporte.CUENTAS,
+                        "transacciones", com.starbank.modelo.enumeraciones.TipoReporte.TRANSACCIONES,
+                        "actividad", com.starbank.modelo.enumeraciones.TipoReporte.ACTIVIDAD);
+                var tipo = tipos.get(path.substring("/api/admin/reportes/".length()));
+                if (tipo == null) { enviarError(ex, 404, "NO_ENCONTRADO", "Reporte no encontrado."); return; }
+                var q = query(ex.getRequestURI().getRawQuery());
+                if (!Set.of("desde", "hasta", "tipo", "estado").containsAll(q.keySet()))
+                    throw new ValidacionException("Filtro de reporte desconocido.");
+                var filtros = new ReporteFiltros(q.get("desde"), q.get("hasta"), q.get("tipo"), q.get("estado"));
+                enviarJson(ex, 200, new com.starbank.controlador.gateway.GatewayReporteLocal(config).generar(token, tipo, filtros));
+                return;
+            }
             if (path.equals("/api/admin/solicitudes") || path.startsWith("/api/admin/solicitudes/")) {
                 solicitudes(ex, true); return;
             }
