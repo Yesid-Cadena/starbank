@@ -1,6 +1,5 @@
 package com.starbank.modelo.repositorios.jdbc;
 
-import com.starbank.configuracion.ConexionPostgres;
 import com.starbank.excepciones.PersistenciaException;
 import com.starbank.excepciones.RegistroDuplicadoException;
 import com.starbank.modelo.entidades.RegistroActividad;
@@ -15,18 +14,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 public final class ActividadRepositorioJdbc implements ActividadRepositorio {
-    private final ConexionPostgres conexion;
+    private final UnidadTrabajoJdbc unidadTrabajo;
 
-    public ActividadRepositorioJdbc(ConexionPostgres conexion) {
-        this.conexion = Validaciones.obligatorio(conexion, "La conexión PostgreSQL");
+    public ActividadRepositorioJdbc(UnidadTrabajoJdbc unidadTrabajo) {
+        this.unidadTrabajo = Validaciones.obligatorio(unidadTrabajo, "La unidad de trabajo");
     }
 
     @Override
     public void guardar(RegistroActividad registro) {
         Validaciones.obligatorio(registro, "El registro");
-        String sql = "INSERT INTO registros_actividad(identificador,identificacion_usuario,tipo_actividad,fecha_hora,resultado,descripcion,recurso_afectado) VALUES(?,?,?,?,?,?,?)";
-        try (Connection con = conexion.abrir(); PreparedStatement ps = con.prepareStatement(sql)) {
+        if (unidadTrabajo.hayTransaccionActiva()) {
+            insertar(unidadTrabajo.obtenerConexion(), registro);
+            return;
+        }
+        guardarIndependiente(registro);
+    }
+
+    @Override
+    public void guardarIndependiente(RegistroActividad registro) {
+        Validaciones.obligatorio(registro, "El registro");
+        try (Connection con = unidadTrabajo.obtenerConexionFueraDeTransaccion()) {
             con.setAutoCommit(true);
+            insertar(con, registro);
+        } catch (SQLException e) {
+            throw new PersistenciaException("Error guardando registro de auditoría.", e);
+        }
+    }
+
+    private void insertar(Connection con, RegistroActividad registro) {
+        String sql = "INSERT INTO registros_actividad(identificador,identificacion_usuario,tipo_actividad,fecha_hora,resultado,descripcion,recurso_afectado) VALUES(?,?,?,?,?,?,?)";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setString(1, registro.obtenerIdentificador());
             ps.setString(2, registro.obtenerIdentificacionUsuario());
             ps.setString(3, registro.obtenerTipoActividad());
@@ -45,7 +62,16 @@ public final class ActividadRepositorioJdbc implements ActividadRepositorio {
     @Override
     public List<RegistroActividad> listar() {
         String sql = "SELECT * FROM registros_actividad ORDER BY fecha_hora, identificador";
-        try (Connection con = conexion.abrir(); PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+        if (unidadTrabajo.hayTransaccionActiva()) return listarCon(unidadTrabajo.obtenerConexion(), sql);
+        try (Connection con = unidadTrabajo.obtenerConexionFueraDeTransaccion()) {
+            return listarCon(con, sql);
+        } catch (SQLException e) {
+            throw new PersistenciaException("Error listando registros de auditoría.", e);
+        }
+    }
+
+    private List<RegistroActividad> listarCon(Connection con, String sql) {
+        try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
             List<RegistroActividad> lista = new ArrayList<>();
             while (rs.next()) {
                 lista.add(new RegistroActividad(

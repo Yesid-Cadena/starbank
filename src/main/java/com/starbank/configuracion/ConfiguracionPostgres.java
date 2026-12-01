@@ -53,7 +53,7 @@ public final class ConfiguracionPostgres implements ConfiguracionServicios {
         this.usuarios = new UsuarioRepositorioJdbc(unidadTrabajo);
         CuentaRepositorioJdbc repositorioCuentas = new CuentaRepositorioJdbc(unidadTrabajo);
         TransaccionRepositorioJdbc repositorioTransacciones = new TransaccionRepositorioJdbc(unidadTrabajo);
-        this.repositorioActividad = new ActividadRepositorioJdbc(conexion);
+        this.repositorioActividad = new ActividadRepositorioJdbc(unidadTrabajo);
         this.auditoria = new AuditoriaServicio(repositorioActividad, reloj);
         this.sesiones = new SesionServicio(new SesionRepositorioMemoria(), new java.security.SecureRandom(), reloj, java.time.Duration.ofMinutes(30));
         this.autorizacion = new AutorizacionServicio(sesiones, usuarios, repositorioCuentas, auditoria);

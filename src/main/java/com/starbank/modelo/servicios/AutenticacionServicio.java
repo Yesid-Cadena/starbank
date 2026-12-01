@@ -91,7 +91,7 @@ public final class AutenticacionServicio {
                 Usuario usuario = usuarios.buscarPorIdentificacion(identificacion)
                         .orElseThrow(() -> new AutenticacionException(CREDENCIALES_INVALIDAS));
                 if (usuario.obtenerEstado() != EstadoUsuario.ACTIVO || !usuario.verificarClave(claveActual)) {
-                    auditoria.registrar(identificacion, "CAMBIO_CLAVE", "RECHAZADO",
+                    auditoria.registrarIndependiente(identificacion, "CAMBIO_CLAVE", "RECHAZADO",
                             "Cambio de contraseña rechazado.", identificacion);
                     throw new AutenticacionException(CREDENCIALES_INVALIDAS);
                 }

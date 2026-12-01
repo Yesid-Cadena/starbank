@@ -80,7 +80,7 @@ public final class SolicitudServicio {
             Solicitud anterior = buscar(id);
             if (anterior.version() != version) throw new RegistroDuplicadoException("La solicitud cambió. Actualice la consulta.");
             if (anterior.administradorAsignado() != null && !anterior.administradorAsignado().equals(admin)) {
-                auditoria.registrar(admin, "ACCESO_NO_AUTORIZADO", "RECHAZADO", "Solicitud asignada a otro administrador.", id);
+                auditoria.registrarIndependiente(admin, "ACCESO_NO_AUTORIZADO", "RECHAZADO", "Solicitud asignada a otro administrador.", id);
                 throw new AccesoDenegadoException("La solicitud está asignada a otro administrador.");
             }
             Solicitud nueva = cambio.apply(admin).apply(anterior);

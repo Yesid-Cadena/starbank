@@ -57,4 +57,30 @@ class SolicitudesJdbcIT {
         }
         assertEquals(2, config.obtenerSolicitudes().propia(cliente, s.identificador()).historial().size());
     }
+
+    @Test void auditoriaDeSolicitudEsAtomicaYRechazosPersisten() {
+        var s = config.obtenerSolicitudes().crear(cliente, "Consulta", "Atomicidad");
+        long exitososAntes = auditorias().stream()
+                .filter(r -> "SOLICITUD_ESTADO".equals(r.obtenerTipoActividad()) && "EXITOSO".equals(r.obtenerResultado()) && s.identificador().equals(r.obtenerRecursoAfectado()))
+                .count();
+        assertThrows(RegistroDuplicadoException.class, () -> config.obtenerSolicitudes().cambiarEstado(admin, s.identificador(), EstadoSolicitud.EN_ATENCION, 99));
+        long exitososDespues = auditorias().stream()
+                .filter(r -> "SOLICITUD_ESTADO".equals(r.obtenerTipoActividad()) && "EXITOSO".equals(r.obtenerResultado()) && s.identificador().equals(r.obtenerRecursoAfectado()))
+                .count();
+        assertEquals(exitososAntes, exitososDespues, "Un cambio rechazado por versión no debe registrar auditoría exitosa");
+
+        String suf = UUID.randomUUID().toString();
+        char[] clave = "Prueba-solicitud-21".toCharArray();
+        config.crearAdministrador("b" + suf, "Admin 2", "b" + suf + "@test.local", "3000000003", clave);
+        String admin2 = config.obtenerAutenticacion().iniciarSesion("b" + suf + "@test.local", clave.clone()).obtenerIdentificador();
+        config.obtenerSolicitudes().cambiarEstado(admin, s.identificador(), EstadoSolicitud.EN_ATENCION, 0);
+        assertThrows(com.starbank.excepciones.AccesoDenegadoException.class, () -> config.obtenerSolicitudes().responder(admin2, s.identificador(), "no", 1));
+        boolean rechazoPersistido = auditorias().stream()
+                .anyMatch(r -> "ACCESO_NO_AUTORIZADO".equals(r.obtenerTipoActividad()) && "RECHAZADO".equals(r.obtenerResultado()) && s.identificador().equals(r.obtenerRecursoAfectado()));
+        assertTrue(rechazoPersistido, "La auditoría de rechazo debe persistir aunque la operación de negocio se revierta");
+    }
+
+    private java.util.List<com.starbank.modelo.entidades.RegistroActividad> auditorias() {
+        return config.obtenerAuditoria().listar(config.obtenerSesiones().validar(admin), config.obtenerAutorizacion());
+    }
 }

@@ -24,16 +24,23 @@ public final class AuditoriaServicio {
 
     public RegistroActividad registrar(String identificacionUsuario, String tipoActividad,
                                        String resultado, String descripcion, String recursoAfectado) {
-        RegistroActividad registro = new RegistroActividad(
-                UUID.randomUUID().toString(),
-                identificacionUsuario,
-                tipoActividad,
-                LocalDateTime.now(reloj),
-                resultado,
-                descripcion,
-                recursoAfectado);
+        RegistroActividad registro = crear(identificacionUsuario, tipoActividad, resultado, descripcion, recursoAfectado);
         registros.guardar(registro);
         return registro;
+    }
+
+    /** Registra auditoría que debe persistir aunque la transacción de negocio se revierta. */
+    public RegistroActividad registrarIndependiente(String identificacionUsuario, String tipoActividad,
+                                                    String resultado, String descripcion, String recursoAfectado) {
+        RegistroActividad registro = crear(identificacionUsuario, tipoActividad, resultado, descripcion, recursoAfectado);
+        registros.guardarIndependiente(registro);
+        return registro;
+    }
+
+    private RegistroActividad crear(String identificacionUsuario, String tipoActividad,
+                                    String resultado, String descripcion, String recursoAfectado) {
+        return new RegistroActividad(UUID.randomUUID().toString(), identificacionUsuario, tipoActividad,
+                LocalDateTime.now(reloj), resultado, descripcion, recursoAfectado);
     }
 
     List<RegistroActividad> listarInterno() {
