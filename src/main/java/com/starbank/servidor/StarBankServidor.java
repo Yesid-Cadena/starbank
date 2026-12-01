@@ -26,18 +26,23 @@ public class StarBankServidor {
     private final ConfiguracionServicios config;
     private final HttpServer server;
     private final boolean https;
+    private final String bind;
 
     public StarBankServidor(ConfiguracionServicios config, int puerto) throws IOException { this(config, puerto, null); }
 
-    public StarBankServidor(ConfiguracionServicios config, int puerto, SSLContext sslContext) throws IOException {
+    public StarBankServidor(ConfiguracionServicios config, int puerto, SSLContext sslContext) throws IOException { this(config, puerto, sslContext, "127.0.0.1"); }
+
+    public StarBankServidor(ConfiguracionServicios config, int puerto, SSLContext sslContext, String bind) throws IOException {
         this.config = config;
+        this.bind = (bind == null || bind.isBlank()) ? "127.0.0.1" : bind.trim();
+        InetSocketAddress direccion = new InetSocketAddress(this.bind, puerto);
         if (sslContext != null) {
-            HttpsServer httpsServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", puerto), 0);
+            HttpsServer httpsServer = HttpsServer.create(direccion, 0);
             httpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext));
             this.server = httpsServer;
             this.https = true;
         } else {
-            this.server = HttpServer.create(new InetSocketAddress("127.0.0.1", puerto), 0);
+            this.server = HttpServer.create(direccion, 0);
             this.https = false;
         }
         this.server.setExecutor(Executors.newCachedThreadPool());

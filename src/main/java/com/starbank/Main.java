@@ -38,9 +38,11 @@ public final class Main {
         boolean remoto = argumentos.contains("--remoto") || apiRemota != null;
         int puertoDefecto = httpDev ? 8080 : 8443;
         int puerto = leerPuerto(argumentos, puertoDefecto);
+        String bind = leerArg(argumentos, "--bind");
+        if (bind == null || bind.isBlank()) bind = "127.0.0.1";
 
         if (servidor) {
-            iniciarServidor(postgres || !memoria, puerto, initDb, httpDev);
+            iniciarServidor(postgres || !memoria, puerto, initDb, httpDev, bind);
             return;
         }
 
@@ -87,7 +89,7 @@ public final class Main {
         if (menu) ejecutarMenuSimple(config);
     }
 
-    private static void iniciarServidor(boolean postgres, int puerto, boolean initDb, boolean httpDev) {
+    private static void iniciarServidor(boolean postgres, int puerto, boolean initDb, boolean httpDev, String bind) {
         try {
             ConfiguracionServicios config;
             if (postgres) {
@@ -104,11 +106,18 @@ public final class Main {
             if (httpDev && ssl != null) {
                 System.out.println("Aviso: se solicitó --http pero hay TLS configurado; se usará HTTPS.");
             }
-            StarBankServidor servidor = new StarBankServidor(config, puerto, ssl);
+            boolean loopback = "127.0.0.1".equals(bind) || "localhost".equalsIgnoreCase(bind) || "::1".equals(bind);
+            if (!loopback && !httpDev && ssl == null) {
+                throw new IllegalArgumentException("El modo LAN requiere HTTPS. Configure el keystore TLS.");
+            }
+            if (!loopback) {
+                System.out.println("Aviso: modo LAN explícito en " + bind + ". PostgreSQL permanece en localhost; no exponga StarBank a Internet y no deshabilite TLS.");
+            }
+            StarBankServidor servidor = new StarBankServidor(config, puerto, ssl, bind);
             servidor.iniciar();
             String esquema = servidor.esHttps() ? "https" : "http";
             String nota = servidor.esHttps() ? "HTTPS habilitado con keystore configurado." : "HTTP loopback, configuración temporal de desarrollo (no cumple HTTPS productivo).";
-            System.out.println("StarBank servidor iniciado en " + esquema + "://127.0.0.1:" + servidor.obtenerPuerto() + " (" + nota + ")");
+            System.out.println("StarBank servidor iniciado en " + esquema + "://" + bind + ":" + servidor.obtenerPuerto() + " (" + nota + ")");
             System.out.println("Endpoints base: /api/salud, /api/auth/*, /api/clientes/*, /api/cuentas, /api/transacciones, /api/admin/*");
             Runtime.getRuntime().addShutdownHook(new Thread(servidor::detener));
             Thread.currentThread().join();
