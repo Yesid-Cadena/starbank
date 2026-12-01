@@ -1,0 +1,39 @@
+name: Windows Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  package-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build jar
+        shell: bash
+        run: ./mvnw -B -ntp -DskipTests package
+      - name: Prepare input
+        shell: bash
+        run: |
+          mkdir -p target/jpkg-input target/dist
+          cp target/starbank-1.0-SNAPSHOT.jar target/jpkg-input/
+      - name: Package app-image
+        shell: pwsh
+        run: |
+          jpackage --type app-image --name StarBank --app-version 1.0.0 --vendor StarBank --input target/jpkg-input --main-jar starbank-1.0-SNAPSHOT.jar --main-class com.starbank.Main --arguments "--gui" --arguments "--remoto" --arguments "--api=https://localhost:8443" --dest target/dist
+      - name: Package msi
+        shell: pwsh
+        run: |
+          jpackage --type msi --name StarBank --app-version 1.0.0 --vendor StarBank --input target/jpkg-input --main-jar starbank-1.0-SNAPSHOT.jar --main-class com.starbank.Main --arguments "--gui" --arguments "--remoto" --arguments "--api=https://localhost:8443" --dest target/dist --win-menu --win-shortcut
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: StarBank-Windows
+          path: target/dist/*
