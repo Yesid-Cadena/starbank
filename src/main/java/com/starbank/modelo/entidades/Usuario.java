@@ -10,7 +10,7 @@ public abstract class Usuario {
     private String nombre;
     private String correo;
     private String telefono;
-    private final ClaveProtegida clave;
+    private ClaveProtegida clave;
     private final LocalDateTime fechaRegistro;
     private EstadoUsuario estado;
 
@@ -23,6 +23,17 @@ public abstract class Usuario {
         this.clave = Validaciones.obligatorio(clave, "La clave protegida");
         fechaRegistro = LocalDateTime.now();
         estado = EstadoUsuario.ACTIVO;
+    }
+
+    protected Usuario(String identificacion, String nombre, String correo, String telefono,
+                      ClaveProtegida clave, LocalDateTime fechaRegistro, EstadoUsuario estado) {
+        this.identificacion = Validaciones.texto(identificacion, "La identificación");
+        this.nombre = Validaciones.texto(nombre, "El nombre");
+        this.correo = Validaciones.correo(correo);
+        this.telefono = Validaciones.telefono(telefono);
+        this.clave = Validaciones.obligatorio(clave, "La clave protegida");
+        this.fechaRegistro = Validaciones.obligatorio(fechaRegistro, "La fecha de registro");
+        this.estado = Validaciones.obligatorio(estado, "El estado del usuario");
     }
 
     protected Usuario(Usuario original) {
@@ -63,4 +74,14 @@ public abstract class Usuario {
     public final boolean verificarClave(char[] candidata) {
         return clave.coincide(candidata);
     }
+
+    /** Cambia la clave verificando la actual; no almacena texto plano. */
+    public final void cambiarClave(char[] claveActual, char[] claveNueva) {
+        if (!clave.coincide(claveActual)) {
+            throw new com.starbank.excepciones.ValidacionException("La contraseña actual no es correcta.");
+        }
+        this.clave = ClaveProtegida.crear(claveNueva);
+    }
+
+    public final ClaveProtegida obtenerClave() { return clave; }
 }
